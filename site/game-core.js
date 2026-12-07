@@ -58,6 +58,10 @@
     phase: { dusk: 60, night: 120, blend: 8 }, // N1：幾秒開始轉黃昏、夜晚，用幾秒慢慢變色
     bat: { w: 9, h: 5, extra: 40, wave: 8, waveSpeed: 5 }, // N4：蝙蝠忽高忽低
     jogSpeed: 45, // 夜跑的人跑步速度（走路是 12）
+    // 第四階段（E）：遊戲會結束
+    clearAt: 180, // E1：撐到第 180 秒（夜晚結束）就通關
+    bustLimit: 6, // E2：噴錯幾個路人會被警察抓
+    hpBonus: 300, // E1：通關時每剩一格血加幾分
   };
   const BIRD_TYPES = ['sparrow', 'dove', 'coo', 'bat'];
   const COO_TEXT = '咕固菇'; // 斑鳩一組三聲，一起出現
@@ -126,6 +130,10 @@
       nextObstacleAt: 200,
       nextBirdIn: 3, // 鳥用時間決定
       overTimer: 0,
+      stats: { seen: 0, hit: 0, oops: 0 }, // E4：出現過幾個抽菸的人、噴中幾個、噴錯幾個
+      ending: null, // E3：怎麼結束的 { kind: 'clear' | 'busted' | 'crash', cause }
+      bonus: 0, // 通關時剩下的血換成的分數
+      lastHit: null, // 最後一次撞到什麼（墜毀結局用）
       events: [], // 給畫面用（例如 'hit'、'hurt'、'crash'），畫面讀完自己清掉
     };
   }
@@ -449,6 +457,10 @@
   // 水彈這一步：找出最早發生的事（打到障礙物、打中人、落地），只處理那一件（O3、T2、T4）。
   // 障礙物和人這一步已經往左移了 move，所以用「相對於它們現在的位置」來算水彈的路線。
   function stepWater(s, w, move) {
+    if (s.mode === 'clearing' || s.mode === 'busted') { // E1、E2：結束後的水
+      w.dead = true; // 結束了，還在空中的水不算分
+      return;
+    }
     const half = C.waterSize / 2;
     const x0 = w.x;
     const y0 = w.y;
@@ -491,13 +503,20 @@
         p.wetT = 0;
         s.score = Math.max(0, s.score - C.penalty); // P1：最低 0 分
         s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '-' + C.penalty, bad: true });
+        s.stats.oops += 1;
         s.events.push('oops');
+        if (s.stats.oops >= C.bustLimit) {
+          s.mode = 'busted'; // E2：噴錯太多路人，警察來了
+          s.ending = { kind: 'busted' };
+          s.events.push('busted');
+        }
       } else {
         const p = best.target;
         p.state = 'fleeing';
         p.hitT = 0;
         s.score += C.hitScore;
         s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '+' + C.hitScore });
+        s.stats.hit += 1;
         s.events.push('hit');
       }
       return;
@@ -522,6 +541,10 @@
     const lights = s.obstacles.filter((o) => o.type === 'light');
     for (const p of s.smokers) {
       p.age += DT;
+      if (!p.seen && p.x < W) {
+        p.seen = true; // E4：進到畫面裡才算出現過
+        s.stats.seen += 1;
+      }
       if (p.weaveT === undefined) p.weaveT = p.age;
       if (p.state !== 'smoking') {
         p.x += C.fleeSpeed * DT;
@@ -594,6 +617,18 @@
     s.props = s.props.filter((o) => o.x > -40);
   }
 
+  // 無人機撞到什麼？回傳種類（樹頂的黑冠麻鷺算 'heron'），沒撞到回傳 null
+  function hitCause(s, box) {
+    for (const o of s.obstacles) {
+      const rects = obstacleRects(o);
+      const i = rects.findIndex((r) => overlap(box, r));
+      if (i < 0) continue;
+      if (o.type === 'tree' && o.heron && o.parts[i] && o.parts[i].heron) return 'heron';
+      return o.type;
+    }
+    return null;
+  }
+
   function step(s, input) {
     if (s.mode === 'over') return;
     const scroll = C.baseScroll * speedMul(s.time);
@@ -631,6 +666,25 @@
       if (s.scrollX >= s.nextObstacleAt) spawnObstacle(s);
       s.nextBirdIn -= DT;
       if (s.nextBirdIn <= 0) spawnBird(s);
+      if (s.time >= C.clearAt - 1e-9) {
+        // E1：撐過夜晚就通關，剩下的血換成分數
+        s.mode = 'clearing';
+        s.ending = { kind: 'clear' };
+        s.bonus = s.hp * C.hpBonus;
+        s.score += s.bonus;
+        s.events.push('clear');
+      }
+    } else if (s.mode === 'clearing' || s.mode === 'busted') {
+      // 通關：無人機往右上方飛走；被抓：停在原地。停一下再結束
+      if (s.mode === 'clearing') {
+        d.x += 90 * DT;
+        d.y -= 45 * DT;
+      }
+      s.overTimer += DT;
+      if (s.overTimer >= 1.5) {
+        s.mode = 'over';
+        s.events.push('over');
+      }
     } else {
       // 墜落（H2）：往下掉到地面，停一下再結束。
       d.vy += 300 * DT;
@@ -666,12 +720,15 @@
 
     if (s.mode === 'play' && s.inv <= 0) {
       const box = droneBox(d);
-      if (s.obstacles.some((o) => obstacleRects(o).some((r) => overlap(box, r)))) {
+      const cause = hitCause(s, box);
+      if (cause) {
+        s.lastHit = cause;
         s.hp -= 1;
         s.inv = C.invincible;
         s.events.push('hurt');
         if (s.hp <= 0) {
           s.mode = 'falling';
+          s.ending = { kind: 'crash', cause }; // E3：照撞到的東西決定墜毀結局
           s.waters = [];
           s.events.push('crash');
         }
