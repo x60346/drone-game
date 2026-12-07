@@ -52,6 +52,12 @@
   #pad div + div { border-left: 2px dashed rgba(248, 240, 216, .15); }
   #pad i { width: 84px; height: 84px; border-radius: 50%; border: 3px solid rgba(248, 240, 216, .2); }
   @media (orientation: portrait) { html.touch.playing #pad { display: flex; } }
+  /* 橫拿：畫面在中間，左右兩側是拇指的位置 */
+  @media (orientation: landscape) {
+    html.touch.playing #pad { display: flex; top: 0; height: auto; justify-content: space-between; }
+    #pad div { flex: 0 0 var(--side, 130px); }
+    #pad div + div { border-left: 0; }
+  }
 </style>
 </head>
 <body>
