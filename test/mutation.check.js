@@ -1,0 +1,157 @@
+'use strict';
+// 故意改壞測試：把程式一次改壞一個地方，確認對應的測試會失敗（抓得到）。
+// 只在暫存資料夾裡改副本，不會動到原本的檔案。執行：node test/mutation.check.js（約 25 分鐘）；只跑某一類：node test/mutation.check.js P
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const root = path.join(__dirname, '..');
+const FILES = {
+  core: { src: 'site/game-core.js', test: 'test/rules.check.js' },
+  main: { src: 'site/main.js', test: 'test/main.check.js' },
+};
+
+// [規則, 改哪個檔, 原本的程式, 改壞後的程式]
+const ALL_MUTANTS = [
+  ['C1 斜飛不會比較快', 'core', 'mx *= Math.SQRT1_2;', ''],
+  ['C2 最低到行人頭頂上方', 'core', 'd.y = clamp(d.y + my * C.droneSpeed * DT, 0, SKY_BOTTOM - C.droneH);', 'd.y = clamp(d.y + my * C.droneSpeed * DT, 0, GROUND_Y - C.droneH);'],
+  ['C4 水彈直線（不受重力）', 'core', 'const sy = w.vy * DT;', 'w.vy += 200 * DT; const sy = w.vy * DT;'],
+  ['C4 準心很近也照準心方向', 'core', 'if (len < 1e-6) {', 'if (len < 1) {'],
+  ['C5 射速', 'core', 'fireInterval: 1 / 12,', 'fireInterval: 1 / 6,'],
+  ['T2 打中加 100 分', 'core', 's.score += C.hitScore;', 's.score += 10;'],
+  ['T2 畫面外的人打不到', 'core', "if (p.state !== 'smoking' || p.x >= W || p.x + C.smokerW <= 0) continue;", "if (p.state !== 'smoking') continue;"],
+  ['T3 打過的人不能再打', 'core', "if (p.state !== 'smoking' || p.x >= W", 'if (p.x >= W'],
+  ['T4 落地有水花', 'core', "if (best.kind === 'ground') s.splashes.push({ x: w.x, y: GROUND_Y, t: 0.3 }); // T4", "if (best.kind === 'ground') {}"],
+  ['T5 紅燈停下來', 'core', 'return p.waiting ? 0 :', 'return p.waiting ? 1 :'],
+  ['T5 綠燈走比較快', 'core', 'return p.waiting ? 0 : near ? C.greenHurry : 1;', 'return p.waiting ? 0 : 1;'],
+  ['O1 紅綠燈柱子不會撞', 'core', '{ dx: 4, dy: top + 18, w: 8, h: 10 }, // 行人燈箱（小綠人）', '{ dx: 4, dy: top + 18, w: 8, h: 10 }, { dx: 0, dy: top + 14, w: 4, h: GROUND_Y - top - 14 },'],
+  ['O1 紅綠燈一樣高', 'core', 'const top = C.lightTop;', 'const top = C.lightTop + Math.round(r() * 20);'],
+  ['O1 樹有高有低', 'core', 'treeTop: [50, 100],', 'treeTop: [70, 80],'],
+  ['O1 樹冠判定和畫面一樣', 'core', '{ dx: -5, dy: top, w: 14, h: 16 }, // 樹冠（上下窄）', '{ dx: -7, dy: top, w: 18, h: 16 },'],
+  ['O1 吊鉤會擋', 'core', '{ x: o.x + sway - 1, y: beamY - 3, w: 3, h: 3 }, // 吊鉤（鋼索和鋼梁的接頭）', '{ x: o.x + sway - 1, y: beamY - 3, w: 3, h: 0 },'],
+  ['O1 鋼索畫面和判定一致', 'core', 'for (let y = 0; y < beamY; y += 4) {', 'for (let y = 0; y < beamY - 8; y += 4) {'],
+  ['O1 麻鷺伸長會變高', 'core', 'return Math.floor(o.age / C.heron.every) % 2 === 1;', 'return false;'],
+  ['O1 咕固菇一起出現', 'core', "const COO_TEXT = '咕固菇';", "const COO_TEXT = '咕';"],
+  ['O1 對話框變淡就不會撞', 'core', 'if (o.life < 0.5) return [];', ''],
+  ['O2 撞到扣 1 格', 'core', 's.hp -= 1;', 's.hp -= 2;'],
+  ['O2 無敵時間', 'core', "if (s.mode === 'play' && s.inv <= 0) {", "if (s.mode === 'play') {"],
+  ['O3 水彈被障礙物擋住', 'core', 'for (const o of s.obstacles) for (const r of obstacleRects(o)) consider(', 'for (const o of []) for (const r of obstacleRects(o)) consider('],
+  ['O3 水彈用整條路線判斷（不穿過細東西）', 'core', "consider(sweepHit(x0 - move, y0, sx + move, sy, r, half), o.type", "consider(sweepHit(x0 + sx, y0 + sy, 0, 0, r, half), o.type"],
+  ['O4 對話框飄到障礙物旁提早收', 'core', 'if (o.life > 0.25 && s.obstacles.some(', 'if (false && s.obstacles.some('],
+  ['O4 固定障礙物至少隔 80', 'core', '(lerp(140, 80, f) + r() * lerp(70, 50, f)) * C.spacing', '(lerp(140, 40, f) + r() * lerp(70, 10, f))'],
+  ['O4 鳥的高度範圍', 'core', 'const baseY = 26 + r() * 58;', 'const baseY = 2 + r() * 100;'],
+  ['O4 斑鳩在障礙物旁邊先不叫', 'core', 'obstacleRects(q).some((r) => r.x < bx + C.coo.w + 8', 'obstacleRects(q).some((r) => false && r.x < bx + C.coo.w + 8'],
+  ['D1 加速', 'core', 'speedStep: 0.1,', 'speedStep: 0.05,'],
+  ['D1 最多 2 倍', 'core', 'return Math.min(C.maxSpeedMul, 1 + C.speedStep * Math.floor(time / C.speedEvery));', 'return 1 + C.speedStep * Math.floor(time / C.speedEvery);'],
+  ['D2 越後面越多', 'core', 'return Math.min(1, time / 180);', 'return 0;'],
+  ['D2 鳥越後面越多', 'core', 's.nextBirdIn = lerp(3.5, 1.2, f) + r() * 1.5;', 's.nextBirdIn = 2.3 + r() * 1.5;'],
+  ['H2 歸零墜落', 'core', "s.mode = 'falling';", "s.mode = 'play';"],
+  ['K3 卡頓最多補 8 步', 'core', 'while (acc >= DT - 1e-9 && steps < 8) {', 'while (acc >= DT - 1e-9) {'],
+  ['T3 剛打中的人擋水', 'core', "if (p.state === 'fleeing' && shielding(p))", 'if (false)'],
+  ['T3 擋水只擋半秒', 'core', 'shield: 0.5,', 'shield: 99,'],
+  ['T3 擋水的時間會過去', 'core', 'if (p.hitT !== undefined) p.hitT += DT;', ''],
+  ['P1 噴錯的路人也擋水', 'core', "if (p.state === 'wet' && shielding(p))", 'if (false)'],
+  // 第二階段：路人、煙圈、每種人的行為、場景
+  ['P1 扣分最低到 0', 'core', 's.score = Math.max(0, s.score - C.penalty);', 's.score -= C.penalty;'],
+  ['P1 滴水的人不會再被噴到', 'core', "if (p.state !== 'ok' || p.x >= W", 'if (p.x >= W'],
+  ['P1 滴水的人停在原地', 'core', 'p.x -= move; // 停在原地滴水（P1）', 'p.x -= move; p.x += p.walk * C.walkSpeed * DT;'],
+  ['P2 煙圈往上飄', 'core', "if (o.type === 'ring') o.y -= C.ring.rise * DT;", ''],
+  ['P2 煙圈飄到半空中散掉', 'core', "!(o.type === 'ring' && o.y < C.ring.top)", 'true'],
+  ['P2 水打散煙圈', 'core', "o.type === 'ring' ? 'pop' : 'block'", "'block'"],
+  ['P2 打散煙圈不加分', 'core', 'best.target.dead = true;', 'best.target.dead = true; s.score += 10;'],
+  ['P2 旁邊有障礙物不吐煙圈', 'core', 'obstacleRects(q).some((b) => b.x < cx + 24', 'obstacleRects(q).some((b) => false && b.x < cx + 24'],
+  ['P2 在畫面裡才倒數', 'core', 'onScreen && (p.ringIn -= DT)', '(p.ringIn -= DT)'],
+  ['P2 進畫面很快吐第一個', 'core', 'ringIn: between(r, C.ring.first),', 'ringIn: between(r, C.ring.every),'],
+  ['P2 撞到煙圈扣血', 'core', "if (o.type === 'ring') return [{ x: o.x, y: o.y, w: C.ring.w, h: C.ring.h }];", "if (o.type === 'ring') return [];"],
+  ['P3 上班族停下來看手機', 'core', 'p.phone = C.phone.stop;', 'p.phone = 0;'],
+  ['P3 工地師傅蹲著', 'core', 'const h = look === 1 ? C.squatH : C.smokerH;', 'const h = C.smokerH;'],
+  ['P3 學生聞到煙味加速', 'core', 'if (p.rush && pace > 0) pace *= C.studentRush;', ''],
+  ['P3 狗停下來聞', 'core', 'p.sniff = C.sniff.stop;', 'p.sniff = 0;'],
+  ['P3 路人也等紅燈', 'core', 'let pace = p.walk ? signalPace(p, lights, green) : 0;', 'let pace = p.walk ? 1 : 0;'],
+  ['P4 樹下下象棋', 'core', "phaseAt(s.time) !== 'night') addChessScene(s, o);", "phaseAt(s.time) !== 'night') {}"],
+  ['P4 排隊的人有一個在抽菸', 'core', "if (i === who) addSmoker(s, 0, x, 1, { move: 'stand' });", "if (false) addSmoker(s, 0, x, 1, { move: 'stand' });"],
+  ['P4 放學的學生', 'core', "['students', 0.3]", "['students', 0]"],
+  // 第三階段：時段（N）
+  ['N1 60 秒轉黃昏', 'core', "phase: { dusk: 60, night: 120, blend: 8 }", "phase: { dusk: 90, night: 120, blend: 8 }"],
+  ['N1 慢慢變色', 'core', '(time - start) / C.phase.blend', '(time - start) / 1'],
+  ['N3 年輕人只在夜晚', 'core', 'day: [0, 1, 2], dusk: [0, 0, 2, 2, 1],', 'day: [0, 1, 2, 3], dusk: [0, 0, 2, 2, 1],'],
+  ['N3 夜晚沒有工地師傅', 'core', 'night: [3, 3, 0, 2] }', 'night: [3, 3, 0, 2, 1] }'],
+  ['N3 晚上沒有人在樹下下棋', 'core', "&& phaseAt(s.time) !== 'night') addChessScene", ') addChessScene'],
+  ['N3 夜跑的人', 'core', "['jogger', 0.22]", "['jogger', 0]"],
+  ['N3 夜跑的人跑很快', 'core', "p.kind === 'jogger' ? C.jogSpeed : C.walkSpeed", 'C.walkSpeed'],
+  ['N3 兩個年輕人面對面', 'core', "addSmoker(s, 3, W + 4, 0, { move: 'stand', face: 1 });", "addSmoker(s, 3, W + 4, 0, { move: 'stand' });"],
+  ['N4 夜晚只有蝙蝠', 'core', "night: [['bat', 1]],", "night: [['bat', 0.5], ['sparrow', 0.5]],"],
+  ['N4 白天沒有蝙蝠', 'core', "day: [['sparrow', 0.55], ['dove', 0.45]],", "day: [['sparrow', 0.4], ['dove', 0.3], ['bat', 0.3]],"],
+  ['N4 蝙蝠忽高忽低', 'core', "if (o.type === 'bat') o.y += Math.sin(o.age * 13) * 3;", ''],
+  ['R2 搖桿推一半速度一半', 'core', 'mx /= len;', 'mx = Math.sign(mx);'],
+  ['R2 搖桿最快和鍵盤一樣', 'core', 'if (len > 1) {', 'if (false) {'],
+  // 操作和最高分（main.js，用 test/main.check.js 檢查）
+  ['C4 很快點一下也射', 'main', 'if (mode === \'play\' && !needRelease && clicks.length < 4) clicks.push({ x: p.x, y: p.y });', ''],
+  ['C4 點下去的方向', 'main', 'input.aimX = queued ? queued.x : mouse.x;', 'input.aimX = mouse.x;'],
+  ['C1 雙鍵放開一個', 'main', 'if (KEYMAP[e.code]) keys.delete(e.code);', 'if (KEYMAP[e.code]) for (const c of [...keys]) if (KEYMAP[c] === KEYMAP[e.code]) keys.delete(c);'],
+  ['K3 繼續時重新計時', 'main', 'last = performance.now();\n      acc = 0;', ''],
+  ['S2 先讀目前存的最高分', 'main', 'best = Math.max(best, readBest());\n        if (game.score > best) {', 'if (game.score > best) {'],
+  ['R1 點一下開始的那一下不射水', 'main', 'touch.ignore.add(t.identifier); // 開始遊戲的那一下', 'touchFiring = true; // 開始遊戲的那一下'],
+  ['R3 放開就不射', 'main', 'touchFiring = false; // 放開就不射', '// 放開就不射'],
+  ['R4 暫停鈕', 'main', "if (mode === 'play') setMode('paused'); // 暫停鈕", '// 暫停鈕'],
+  ['R2 左下才是搖桿', 'main', 't.clientX < window.innerWidth * 0.4 && t.clientY > window.innerHeight * 0.5', 't.clientX < window.innerWidth * 0.4'],
+  ['R2 搖桿推到底的距離', 'main', 'const STICK_R = 40;', 'const STICK_R = 20;'],
+  ['R3 手指移動瞄準跟著移動', 'main', 'aimAt(t); // 手指移動', '// 手指移動'],
+  ['R3 很快點一下也射', 'main', 'if (clicks.length < 4) clicks.push({ x: mouse.x, y: mouse.y }); // 很快點一下也射一發', ''],
+  ['R4 點一下繼續', 'main', "setMode('play'); // 點一下繼續", "// 點一下繼續"],
+  ['R4 暫停時放開手指', 'main', "if (m !== 'play') stopTouches();", ''],
+  ['S2 別的分頁破紀錄時更新顯示', 'main', 'if (e.key !== BEST_KEY) return;', 'return;'],
+];
+const only = process.argv[2];
+const MUTANTS = only ? ALL_MUTANTS.filter((m) => m[0].startsWith(only)) : ALL_MUTANTS;
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'drone-mutation-'));
+fs.mkdirSync(path.join(tmp, 'site'));
+fs.mkdirSync(path.join(tmp, 'test'));
+const original = {};
+for (const f of Object.values(FILES)) {
+  for (const name of [f.src, f.test]) {
+    original[name] = fs.readFileSync(path.join(root, name), 'utf8');
+    fs.writeFileSync(path.join(tmp, name), original[name]);
+  }
+}
+
+function run(file, source) {
+  const f = FILES[file];
+  fs.writeFileSync(path.join(tmp, f.src), source);
+  const r = spawnSync(process.execPath, ['--test', path.join(tmp, f.test)], { encoding: 'utf8' });
+  fs.writeFileSync(path.join(tmp, f.src), original[f.src]);
+  const out = r.stdout + r.stderr;
+  const pass = Number((r.stdout.match(/^# pass (\d+)/m) || [])[1]);
+  const fail = Number((r.stdout.match(/^# fail (\d+)/m) || [])[1]);
+  // 「抓到」要同時成立：測試真的有跑（有通過的項目）、有項目是「檢查不符」而失敗，
+  // 而且沒有程式錯誤（語法錯誤、TypeError 之類）。改壞的程式跑不起來、或在無關的地方出錯，都不算抓到。
+  const crashed = /SyntaxError|TypeError|ReferenceError|RangeError/.test(out);
+  const asserted = /ERR_ASSERTION/.test(out);
+  return { pass, fail, ok: r.status === 0, caught: r.status !== 0 && pass > 0 && fail > 0 && asserted && !crashed, crashed };
+}
+
+let missed = 0;
+try {
+  for (const file of Object.keys(FILES)) {
+    if (!run(file, original[FILES[file].src]).ok) throw new Error(`沒改壞時 ${FILES[file].test} 就失敗了，先修好測試`);
+  }
+  for (const [rule, file, from, to] of MUTANTS) {
+    const src = original[FILES[file].src];
+    const n = src.split(from).length - 1;
+    if (n !== 1) {
+      console.log(`？ ${rule}：要改的程式出現 ${n} 次，沒辦法改`);
+      missed++;
+      continue;
+    }
+    const r = run(file, src.replace(from, to));
+    if (!r.caught) missed++;
+    const why = r.caught ? `（${r.fail} 項失敗）` : r.crashed ? '（改壞的程式出錯，不算）' : '';
+    console.log(`${r.caught ? '✓ 抓到' : '✗ 沒抓到'}  ${rule}${why}`);
+  }
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+console.log(`\n共 ${MUTANTS.length} 種改壞，${MUTANTS.length - missed} 種抓到，${missed} 種沒抓到`);
+process.exitCode = missed ? 1 : 0;
