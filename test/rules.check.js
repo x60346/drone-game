@@ -1,0 +1,992 @@
+'use strict';
+// 規則測試：node test/rules.check.js
+// 每一項對應需求文件的編號。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const G = require(path.join(__dirname, '..', 'site', 'game-core.js'));
+const { W, GROUND_Y, LANES, SKY_BOTTOM, DT, C } = G;
+
+const idle = () => ({ up: false, down: false, left: false, right: false, fire: false, aimX: 0, aimY: 0 });
+function run(s, input, seconds) {
+  const n = Math.round(seconds / DT);
+  for (let i = 0; i < n; i++) G.step(s, input);
+}
+// 只留下要測的東西，不讓隨機出現的障礙物干擾。
+function quiet(seed = 1) {
+  const s = G.createGame(seed);
+  s.nextSmokerAt = Infinity;
+  s.nextObstacleAt = Infinity;
+  s.nextBirdIn = Infinity;
+  return s;
+}
+
+test('C1 斜著飛不會比較快', () => {
+  const a = quiet();
+  const b = quiet();
+  a.drone = { x: 100, y: 50, vy: 0 };
+  b.drone = { x: 100, y: 50, vy: 0 };
+  run(a, { ...idle(), right: true }, 0.25);
+  run(b, { ...idle(), right: true, down: true }, 0.25);
+  const da = a.drone.x - 100;
+  const db = Math.hypot(b.drone.x - 100, b.drone.y - 50);
+  assert.ok(Math.abs(da - db) < 0.01, `直線 ${da}，斜線 ${db}`);
+});
+
+test('C2 不能飛出畫面，最低到行人頭頂上方，碰到不扣血', () => {
+  const s = quiet();
+  run(s, { ...idle(), left: true, up: true }, 3);
+  assert.equal(s.drone.x, 0);
+  assert.equal(s.drone.y, 0);
+  run(s, { ...idle(), right: true, down: true }, 5);
+  assert.equal(s.drone.x, W - C.droneW);
+  assert.equal(s.drone.y + C.droneH, SKY_BOTTOM);
+  assert.ok(SKY_BOTTOM <= Math.min(...LANES) - C.smokerH, '最低處要在最後一排行人頭頂上方');
+  assert.equal(s.hp, C.hp);
+});
+
+test('C4 水彈直線飛向準心', () => {
+  const s = quiet();
+  s.drone = { x: 50, y: 30, vy: 0 };
+  const ox = 50 + C.droneW / 2;
+  const oy = 30 + C.droneH - 2;
+  G.step(s, { ...idle(), fire: true, aimX: ox + 60, aimY: oy + 80 });
+  const w = s.waters[0];
+  const vy0 = w.vy;
+  run(s, idle(), 0.1);
+  assert.equal(w.vy, vy0, '速度不能變（沒有重力）');
+  assert.ok(Math.abs(w.vx / w.vy - 60 / 80) < 1e-9, '方向要對準準心');
+  assert.ok(Math.abs(Math.hypot(w.vx, w.vy) - C.waterSpeed) < 1e-9);
+});
+
+test('C5 按住左鍵連續噴出，每秒 12 發（看起來像水柱）', () => {
+  const s = quiet();
+  let shots = 0;
+  const n = Math.round(3 / DT);
+  for (let i = 0; i < n; i++) {
+    const before = s.cooldown;
+    G.step(s, { ...idle(), fire: true, aimX: 200, aimY: 0 });
+    if (s.cooldown > before) shots++;
+  }
+  assert.ok(shots >= 36 && shots <= 37, `3 秒射了 ${shots} 發`);
+});
+
+function smokerAt(s, x, state = 'smoking') {
+  const p = { x, y: GROUND_Y - C.smokerH, walk: 0, state, age: 0 };
+  s.smokers.push(p);
+  return p;
+}
+function shootAt(s, x, y) {
+  s.waters.push({ x, y, vx: 0, vy: C.waterSpeed });
+}
+
+test('T2 打中抽菸的人：加 100 分、變成跑走', () => {
+  const s = quiet();
+  const p = smokerAt(s, 120);
+  shootAt(s, 124, GROUND_Y - C.smokerH - 10);
+  run(s, idle(), 0.2);
+  assert.equal(s.score, 100);
+  assert.equal(p.state, 'fleeing');
+  assert.equal(s.popups.length, 1);
+  assert.equal(s.waters.length, 0);
+});
+
+test('T3 已經打過的人不能再被打中，水彈會穿過去打到後面的人', () => {
+  const s = quiet();
+  const fleeing = smokerAt(s, 100, 'fleeing');
+  fleeing.y = GROUND_Y - C.smokerH;
+  const behind = smokerAt(s, 150); // 同一高度、後面還在抽菸的人
+  s.waters.push({ x: 70, y: 140, vx: C.waterSpeed, vy: 0, ox: 70, oy: 140 }); // 從左邊平射，路線一定經過跑走的人
+  run(s, idle(), 0.4);
+  assert.equal(fleeing.state, 'fleeing');
+  assert.equal(behind.state, 'fleeing', '穿過跑走的人，打中後面的人');
+  assert.equal(s.score, C.hitScore, '只加一次分');
+});
+
+test('T3 跑走的人會離開畫面', () => {
+  const s = quiet();
+  smokerAt(s, 200, 'fleeing');
+  run(s, idle(), 2);
+  assert.equal(s.smokers.length, 0);
+});
+
+test('T4 水彈碰到路面消失並有水花', () => {
+  const s = quiet();
+  shootAt(s, 30, GROUND_Y - 5);
+  run(s, idle(), 0.1);
+  assert.equal(s.waters.length, 0);
+  assert.ok(s.splashes.length >= 1 || s.time > 0.3);
+});
+
+// 整棵都會撞的行道樹（樹冠＋樹幹），沒有麻鷺
+function treeAt(s, x, top) {
+  s.obstacles.push({
+    type: 'tree', x, top, heron: false, age: 0,
+    parts: [{ dx: -7, dy: top, w: 18, h: 16 }, { dx: 0, dy: top + 16, w: 4, h: GROUND_Y - top - 16 }],
+  });
+}
+
+test('O2 撞到扣 1 格血，1.5 秒內再撞不扣', () => {
+  const s = quiet();
+  s.drone = { x: 100, y: 80, vy: 0 };
+  treeAt(s, 106, 60);
+  G.step(s, idle());
+  assert.equal(s.hp, C.hp - 1);
+  // 一直卡在樹幹上：無敵時間內不扣
+  const keep = () => {
+    s.obstacles[0].x = 106;
+  };
+  for (let i = 0; i < Math.round(1.4 / DT); i++) {
+    keep();
+    G.step(s, idle());
+  }
+  assert.equal(s.hp, C.hp - 1);
+  for (let i = 0; i < Math.round(0.2 / DT); i++) {
+    keep();
+    G.step(s, idle());
+  }
+  assert.equal(s.hp, C.hp - 2, '無敵結束後再撞會扣');
+});
+
+test('O2 每一種障礙物撞到都會扣血（含斑鳩的叫聲框）', () => {
+  const fixed = () => 0.5; // 固定的「隨機」值，位置才能預先算好
+  const cases = ['sparrow', 'dove', 'coo'].map((type) => ({ type, x: 105, y: 52, baseY: 52, age: 0, life: 2, cooIn: 9, cooCount: 0 }));
+  for (const type of ['light', 'tree', 'crane', 'sign']) cases.push({ ...G.makeObstacle(type, fixed), x: 107, age: 0 });
+  for (const o of cases) {
+    const rects = G.obstacleRects(o);
+    // 把無人機放在障礙物最大那一塊的正中間
+    const big = rects.reduce((m, r) => (r.w * r.h > m.w * m.h ? r : m));
+    const s = quiet();
+    s.drone = { x: big.x + big.w / 2 - C.droneW / 2, y: Math.min(big.y + big.h / 2 - C.droneH / 2, SKY_BOTTOM - C.droneH), vy: 0 };
+    s.obstacles.push(o);
+    G.step(s, idle());
+    assert.equal(s.hp, C.hp - 1, o.type);
+  }
+});
+
+test('O1、P2、N4 所有障礙物都會出現（麻雀、斑鳩、咕、蝙蝠、號誌、行道樹、吊車、招牌、煙圈）', () => {
+  const seen = new Set();
+  const s = G.createGame(3);
+  s.hp = 1e9;
+  for (let i = 0; i < Math.round(180 / DT); i++) {
+    G.step(s, idle());
+    for (const o of s.obstacles) seen.add(o.type);
+  }
+  assert.deepEqual([...seen].sort(), ['bat', 'coo', 'crane', 'dove', 'light', 'ring', 'sign', 'sparrow', 'tree']);
+});
+
+test('O1 紅綠燈和行道樹從下面擋，吊車和招牌從上面擋', () => {
+  for (let k = 0; k <= 10; k++) {
+    const r = () => k / 10.0001;
+    const tree = G.obstacleRects({ ...G.makeObstacle('tree', r), x: 100, age: 0 });
+    assert.ok(Math.min(...tree.map((q) => q.y)) >= C.treeTop[0] - C.heron.up, '樹太高');
+    assert.ok(Math.max(...tree.map((q) => q.y + q.h)) === GROUND_Y, '樹要接到地面');
+    const light = G.obstacleRects({ ...G.makeObstacle('light', r), x: 100, age: 0 });
+    assert.equal(Math.min(...light.map((q) => q.y)), C.lightTop, '紅綠燈都一樣高');
+    for (const type of ['crane', 'sign']) {
+      const rects = G.obstacleRects({ ...G.makeObstacle(type, r), x: 100, age: 0 });
+      assert.ok(Math.min(...rects.map((q) => q.y)) <= 0, type + ' 要接到畫面頂端');
+      assert.ok(Math.max(...rects.map((q) => q.y + q.h)) <= 60, type + ' 太低');
+    }
+  }
+});
+
+test('O1 行道樹有高有低', () => {
+  const tops = [0, 0.5, 0.99].map((v) => G.makeObstacle('tree', () => v).top);
+  assert.ok(tops[2] - tops[0] >= 50, '最高和最低至少差 50 像素：' + tops);
+});
+
+test('O1 紅綠燈只有燈箱會撞，柱子不會；可以從燈箱下面鑽過去', () => {
+  const o = { ...G.makeObstacle('light', () => 0.5), x: 100, age: 0 };
+  const s = quiet();
+  s.obstacles.push(o);
+  s.drone = { x: 100 + 2 - C.droneW / 2, y: SKY_BOTTOM - C.droneH, vy: 0 }; // 柱子正前方、最低處
+  G.step(s, idle());
+  assert.equal(s.hp, C.hp, '柱子不扣血');
+  const s2 = quiet();
+  s2.obstacles.push({ ...o });
+  s2.drone = { x: 100 + 2 - C.droneW / 2, y: C.lightTop + 3, vy: 0 }; // 燈箱
+  G.step(s2, idle());
+  assert.equal(s2.hp, C.hp - 1, '燈箱扣血');
+});
+
+test('O1 吊車的鋼梁會晃動，幅度不超過 3 像素', () => {
+  const o = { ...G.makeObstacle('crane', () => 0.5), x: 100, age: 0 };
+  const xs = new Set();
+  for (let i = 0; i < 300; i++) {
+    o.age = i * DT;
+    xs.add(G.obstacleRects(o)[0].x); // 第一個是鋼梁
+  }
+  assert.ok(xs.size > 1, '要會動');
+  assert.ok(Math.max(...xs) - Math.min(...xs) <= 6);
+});
+
+test('O3 水彈打到障礙物會被擋住，不加分', () => {
+  const s = quiet();
+  treeAt(s, 100, 70);
+  smokerAt(s, 130); // 樹幹後面站著抽菸的人
+  s.waters.push({ x: 80, y: 140, vx: C.waterSpeed, vy: 0, ox: 80, oy: 140 }); // 從左邊平射過去
+  run(s, idle(), 0.5);
+  assert.equal(s.score, 0, '被樹幹擋住，打不到後面的人');
+  assert.equal(s.waters.length, 0);
+  assert.equal(s.obstacles.length, 1, '障礙物不會被打壞');
+  // 對照：沒有樹時同一發會打中
+  const s2 = quiet();
+  smokerAt(s2, 130);
+  s2.waters.push({ x: 80, y: 140, vx: C.waterSpeed, vy: 0, ox: 80, oy: 140 });
+  run(s2, idle(), 0.5);
+  assert.equal(s2.score, C.hitScore);
+});
+
+test('O3 高速時水彈也不會穿過細細的吊車鋼索', () => {
+  for (const time of [0, 180]) {
+    for (let x0 = 94; x0 <= 100; x0 += 0.5) {
+      const s = quiet();
+      s.time = time;
+      s.obstacles.push({ ...G.makeObstacle('crane', () => 0.5), x: 100, age: 0 });
+      s.waters.push({ x: x0, y: 20, vx: C.waterSpeed, vy: 0, ox: x0, oy: 20 });
+      run(s, idle(), 0.1);
+      assert.equal(s.waters.length, 0, `第 ${time} 秒、水彈從 x=${x0} 出發，穿過鋼索`);
+    }
+  }
+});
+
+test('O1 吊車畫面上的鋼索和判定是同一組方塊，從頂端接到鋼梁', () => {
+  for (const age of [0, 0.5, 1, 2]) {
+    const [beam, hook, ...cable] = G.obstacleRects({ ...G.makeObstacle('crane', () => 0.5), x: 100, age });
+    assert.equal(hook.y + hook.h, beam.y, '吊鉤在鋼梁上面');
+    assert.equal(cable[0].y, 0, '鋼索從畫面頂端開始');
+    const end = cable[cable.length - 1];
+    assert.equal(end.y + end.h, beam.y, '鋼索接到鋼梁');
+    for (let k = 1; k < cable.length; k++) assert.equal(cable[k].y, cable[k - 1].y + cable[k - 1].h, '鋼索中間沒有缺口');
+  }
+});
+
+test('O4 對話框飄到固定障礙物旁邊時提早收起來', () => {
+  const s = quiet();
+  const dove = { type: 'dove', x: 120, y: 40, baseY: 40, age: 0, cooIn: 9, cooCount: 0 };
+  const bubble = { type: 'coo', x: 136, y: 35, life: C.coo.life, age: 0, text: '咕固菇', owner: dove };
+  s.obstacles.push(dove, bubble);
+  treeAt(s, 150, 90); // 樹冠在對話框正下方
+  G.step(s, idle());
+  assert.ok(bubble.life <= 0.25, '要提早收起來：' + bubble.life);
+  run(s, idle(), 0.3);
+  assert.equal(s.obstacles.filter((o) => o.type === 'coo').length, 0);
+});
+
+test('O3 斜斜擦過吊車鋼梁角落也會被擋住（GPT 第二輪的例子）', () => {
+  const s = quiet();
+  s.time = 180;
+  s.obstacles.push({ type: 'crane', x: 100, bottom: 45, age: 0 });
+  const v = C.waterSpeed / Math.SQRT2;
+  s.waters.push({ x: 113, y: 38.35, vx: v, vy: v, ox: 113, oy: 38.35 });
+  G.step(s, idle());
+  assert.equal(s.waters.length, 0);
+});
+
+test('T2 畫面外的人打不到；水彈整顆離開畫面才消失', () => {
+  const s = quiet();
+  const p = smokerAt(s, 244.5);
+  p.y = 132;
+  p.move = 'stand';
+  s.waters.push({ x: 239, y: 135, vx: 180, vy: Math.sqrt(C.waterSpeed ** 2 - 180 ** 2), ox: 239, oy: 135 });
+  G.step(s, idle());
+  assert.equal(s.score, 0, '畫面外的人不算');
+  const s2 = quiet();
+  s2.waters.push({ x: W - 3, y: 50, vx: 0, vy: 0.001, ox: W - 3, oy: 50 });
+  G.step(s2, idle());
+  assert.equal(s2.waters.length, 1, '還有一部分在畫面裡');
+});
+
+test('C4 準心離槍口不到 1 像素，也照準心的方向射', () => {
+  const s = quiet();
+  const ox = s.drone.x + C.droneW / 2;
+  const oy = s.drone.y + C.droneH - 2;
+  G.step(s, { ...idle(), fire: true, aimX: ox - 0.5, aimY: oy });
+  assert.ok(s.waters[0].vx < 0, '往左');
+});
+
+test('O1 畫面和判定一致：樹冠四個角是空的、吊鉤會擋、對話框尾巴會擋、變淡的對話框不會撞', () => {
+  const tree = G.obstacleRects({ ...G.makeObstacle('tree', () => 0.99), x: 100, age: 0 });
+  const top = Math.min(...tree.map((r) => r.y));
+  const inside = (x, y, rects) => rects.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+  assert.equal(inside(93, top, tree), false, '樹冠左上角是空的');
+  assert.equal(inside(95, top, tree), true);
+  const crane = G.obstacleRects({ type: 'crane', x: 100, bottom: 45, age: 0 });
+  assert.equal(inside(99, 38, crane), true, '吊鉤');
+  const coo = { type: 'coo', x: 100, y: 40, life: 1, age: 0, text: '咕固菇' };
+  assert.equal(inside(98, 54, G.obstacleRects(coo)), true, '尾巴');
+  assert.deepEqual(G.obstacleRects({ ...coo, life: 0.4 }), [], '開始變淡就不會撞');
+});
+
+test('O4 斑鳩旁邊有固定障礙物時先不叫，離開後才叫', () => {
+  const s = quiet();
+  const dove = { type: 'dove', x: 150, y: 40, baseY: 40, age: 0, cooIn: 0, cooCount: 0 };
+  s.obstacles.push(dove);
+  treeAt(s, 175, 90); // 就在對話框會出現的位置下面
+  for (let i = 0; i < 10; i++) G.step(s, idle());
+  assert.equal(s.obstacles.filter((o) => o.type === 'coo').length, 0, '旁邊有樹，不叫');
+  s.obstacles = s.obstacles.filter((o) => o.type !== 'tree');
+  for (let i = 0; i < Math.round(0.5 / DT); i++) G.step(s, idle());
+  assert.equal(s.obstacles.filter((o) => o.type === 'coo').length, 1, '樹不見了就叫');
+});
+
+test('H2 血量歸零會墜落，然後結束', () => {
+  const s = quiet();
+  s.hp = 1;
+  s.drone = { x: 100, y: 80, vy: 0 };
+  treeAt(s, 106, 60);
+  G.step(s, idle());
+  assert.equal(s.mode, 'falling');
+  assert.ok(s.events.includes('crash'));
+  run(s, idle(), 3);
+  assert.equal(s.mode, 'over');
+  const t = s.time;
+  G.step(s, idle());
+  assert.equal(s.time, t, '結束後不再前進');
+});
+
+test('S1 只有打中抽菸的人才加分（飛很久分數還是 0）', () => {
+  const s = G.createGame(5);
+  s.hp = 1e9;
+  run(s, idle(), 60);
+  assert.equal(s.score, 0);
+});
+
+test('T5 紅綠燈附近：紅燈停下來等，綠燈走比較快；遠離紅綠燈照常走', () => {
+  const scroll = (s) => C.baseScroll * G.speedMul(s.time);
+  function moved(time, lightX, walkerX) {
+    const s = quiet();
+    s.time = time;
+    s.obstacles.push({ ...G.makeObstacle('light', () => 0.5), x: lightX, age: 0 });
+    const p = { x: walkerX, y: GROUND_Y - C.smokerH, walk: -1, move: 'walk', state: 'smoking', age: 0 };
+    s.smokers.push(p);
+    const sc = scroll(s);
+    G.step(s, idle());
+    return (p.x - walkerX) / DT + sc; // 扣掉地面捲動，剩下自己走的速度
+  }
+  const red = C.signalPeriod * 1.5;
+  const green = C.signalPeriod * 0.5;
+  assert.equal(G.signalGreen(green), true);
+  assert.equal(G.signalGreen(red), false);
+  assert.ok(Math.abs(moved(red, 100, 110)) < 1e-6, '紅燈要停');
+  assert.ok(Math.abs(moved(green, 100, 110) + C.walkSpeed * C.greenHurry) < 1e-6, '綠燈走比較快');
+  assert.ok(Math.abs(moved(red, 100, 200) + C.walkSpeed) < 1e-6, '離紅綠燈遠的人照常走');
+});
+
+test('D1 每 15 秒加快 10%，最多 2 倍', () => {
+  assert.equal(G.speedMul(0), 1);
+  assert.equal(G.speedMul(14.9), 1);
+  assert.ok(Math.abs(G.speedMul(15) - 1.1) < 1e-9);
+  assert.ok(Math.abs(G.speedMul(75) - 1.5) < 1e-9);
+  assert.equal(G.speedMul(150), 2);
+  assert.equal(G.speedMul(9999), 2);
+});
+
+test('O1 斑鳩叫「咕固菇」，三個字一起出現在同一個對話框', () => {
+  const s = quiet();
+  s.obstacles.push({ type: 'dove', x: 200, y: 40, baseY: 40, age: 0, cooIn: 0.3, cooCount: 0 });
+  let maxBubbles = 0;
+  let text = null;
+  for (let i = 0; i < Math.round(3 / DT); i++) {
+    G.step(s, idle());
+    const bubbles = s.obstacles.filter((o) => o.type === 'coo');
+    maxBubbles = Math.max(maxBubbles, bubbles.length);
+    if (bubbles.length) text = bubbles[0].text;
+  }
+  assert.equal(text, '咕固菇');
+  assert.equal(maxBubbles, 1, '同時只有一個框');
+});
+
+test('D2 越後面，抽菸的人和障礙物各自越密（照飛過的距離算）；3 分鐘後不再變密', () => {
+  // 照「每飛 1000 像素出現幾個」算，扣掉捲動變快造成的影響，才看得出 D2 本身有沒有作用
+  const count = { smokers: [0, 0, 0], obstacles: [0, 0, 0] }; // 0～60 秒、180～240 秒、300～360 秒
+  const birds = [0, 0, 0]; // 鳥照時間出現，所以照每分鐘算
+  const dist = [0, 0, 0];
+  const bucket = (t) => (t < 60 ? 0 : t >= 180 && t < 240 ? 1 : t >= 300 ? 2 : -1);
+  for (let seed = 1; seed <= 5; seed++) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    for (let i = 0; i < Math.round(360 / DT); i++) {
+      const a = s.nextSmokerAt;
+      const b = s.nextObstacleAt;
+      const x = s.scrollX;
+      const k = bucket(s.time);
+      const nb = s.nextBirdIn;
+      G.step(s, idle());
+      if (k < 0) continue;
+      dist[k] += s.scrollX - x;
+      if (s.nextBirdIn > nb) birds[k]++;
+      if (s.nextSmokerAt !== a) count.smokers[k]++;
+      if (s.nextObstacleAt !== b) count.obstacles[k]++;
+    }
+  }
+  for (const [name, c] of Object.entries(count)) {
+    const [early, mid, late] = c.map((n, k) => (n / dist[k]) * 1000);
+    assert.ok(mid > early * 1.3, `${name}：每 1000 像素，前 60 秒 ${early.toFixed(2)}，3 分鐘後 ${mid.toFixed(2)}`);
+    assert.ok(Math.abs(late - mid) <= mid * 0.15, `${name}：3 分鐘後應該差不多：${mid.toFixed(2)}、${late.toFixed(2)}`);
+  }
+  assert.ok(birds[1] > birds[0] * 1.3, `鳥：前 60 秒 ${birds[0]}，3 分鐘後 ${birds[1]}`);
+  assert.ok(Math.abs(birds[2] - birds[1]) <= birds[1] * 0.2, `鳥：3 分鐘後應該差不多：${birds[1]}、${birds[2]}`);
+});
+
+// O4：每一刻、每一個位置，都要留出無人機飛得過去的上下空隙。
+// rects：這一刻所有障礙物的方塊（先算好一次，省時間）
+function freeSpan(rects, x0) {
+  const x1 = x0 + C.droneW;
+  const blocks = [];
+  for (const r of rects) if (r.x < x1 && x0 < r.x + r.w) blocks.push([r.y, r.y + r.h]);
+  blocks.sort((a, b) => a[0] - b[0]);
+  let y = 0;
+  let bestGap = 0;
+  for (const [top, bottom] of blocks) {
+    bestGap = Math.max(bestGap, Math.min(top, SKY_BOTTOM) - y);
+    y = Math.max(y, bottom);
+  }
+  return Math.max(bestGap, SKY_BOTTOM - y);
+}
+
+test('O4 每一步都有上下空隙（10 個種子，各 6 分鐘）', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    const n = Math.round(360 / DT);
+    for (let i = 0; i < n; i++) {
+      G.step(s, idle());
+      const rects = s.obstacles.flatMap((o) => G.obstacleRects(o));
+      for (let x = 0; x <= W - C.droneW; x += 2) {
+        const gap = freeSpan(rects, x);
+        assert.ok(gap >= C.droneH + 6, `種子 ${seed}、第 ${(i * DT).toFixed(1)} 秒、x=${x}：空隙只有 ${gap}`);
+      }
+    }
+  }
+});
+
+test('O4 兩個固定障礙物（紅綠燈、行道樹、吊車、招牌）至少相隔 80 像素', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    const seen = new Set(); // 用物件本身追蹤，不靠陣列長度
+    let lastX = null;
+    for (let i = 0; i < Math.round(360 / DT); i++) {
+      G.step(s, idle());
+      for (const o of s.obstacles) {
+        if (!G.OBSTACLE_TYPES.includes(o.type) || seen.has(o)) continue;
+        seen.add(o);
+        const at = s.scrollX + o.x;
+        if (lastX !== null) assert.ok(at - lastX >= 79, `種子 ${seed}：只隔 ${at - lastX}`);
+        lastX = at;
+      }
+    }
+  }
+});
+
+test('K3 60Hz 和 144Hz 螢幕，遊戲前進的步數一樣', () => {
+  const count = (hz, seconds) => {
+    let acc = 0;
+    let steps = 0;
+    for (let i = 0; i < hz * seconds; i++) {
+      const r = G.advanceClock(acc, 1 / hz);
+      acc = r.acc;
+      steps += r.steps;
+    }
+    return steps;
+  };
+  const a = count(60, 10);
+  const b = count(144, 10);
+  assert.ok(Math.abs(a - 600) <= 1 && Math.abs(b - 600) <= 1, `60Hz ${a} 步，144Hz ${b} 步`);
+});
+
+test('K3 卡頓很久時，不會一次跳太遠', () => {
+  const r = G.advanceClock(0, 5);
+  assert.ok(r.steps <= 8);
+});
+
+test('同一個種子，結果完全一樣', () => {
+  const a = G.createGame(42);
+  const b = G.createGame(42);
+  a.hp = b.hp = 1e9;
+  const inp = { ...idle(), fire: true, aimX: 120, aimY: 150, right: true };
+  run(a, inp, 30);
+  run(b, inp, 30);
+  assert.equal(a.score, b.score);
+  assert.equal(a.obstacles.length, b.obstacles.length);
+  assert.equal(a.smokers.length, b.smokers.length);
+});
+
+test('T1 行人分成三排，也有人走 S 型在排之間移動', () => {
+  const feet = new Set();
+  let weaveMin = Infinity;
+  let weaveMax = -Infinity;
+  const s = G.createGame(11);
+  s.hp = 1e9;
+  for (let i = 0; i < Math.round(180 / DT); i++) { // 走 S 型的年輕人只在夜晚出現（N3）
+    G.step(s, idle());
+    for (const p of s.smokers) {
+      if (p.move === 'weave') {
+        weaveMin = Math.min(weaveMin, p.y + C.smokerH);
+        weaveMax = Math.max(weaveMax, p.y + C.smokerH);
+      } else feet.add(p.y + p.h); // 蹲著的人比較矮，腳的位置一樣
+    }
+  }
+  assert.deepEqual([...feet].sort((a, b) => a - b), LANES, '站著和直走的人在三排上');
+  assert.ok(weaveMin <= LANES[0] + 1 && weaveMax >= LANES[2] - 1, `S 型走的範圍 ${weaveMin}～${weaveMax}`);
+});
+
+test('T1 四種外型都會出現', () => {
+  const looks = new Set();
+  const s = G.createGame(12);
+  s.hp = 1e9;
+  for (let i = 0; i < Math.round(180 / DT); i++) { // 年輕人只在夜晚（N3）
+    G.step(s, idle());
+    for (const p of s.smokers) looks.add(p.look);
+  }
+  assert.deepEqual([...looks].sort(), [0, 1, 2, 3]);
+});
+
+test('O1 麻雀三隻一群、飛得快；斑鳩一隻、飛得慢', () => {
+  const s = G.createGame(21);
+  s.hp = 1e9;
+  let sparrowGroups = 0;
+  let doves = 0;
+  const seen = new WeakSet();
+  for (let i = 0; i < Math.round(120 / DT); i++) {
+    G.step(s, idle());
+    const added = s.obstacles.filter((o) => !seen.has(o));
+    added.forEach((o) => seen.add(o));
+    const sp = added.filter((o) => o.type === 'sparrow').length;
+    if (sp) {
+      assert.equal(sp, 3, '麻雀一次來三隻');
+      sparrowGroups++;
+    }
+    doves += added.filter((o) => o.type === 'dove').length;
+  }
+  assert.ok(sparrowGroups > 0 && doves > 0);
+  assert.ok(C.sparrow.extra > C.dove.extra * 3, '麻雀要明顯比斑鳩快');
+  assert.ok(C.dove.w > C.sparrow.w, '斑鳩比麻雀大');
+});
+
+test('O1 斑鳩邊飛邊叫「咕」，字塊會飄走並消失', () => {
+  const s = quiet();
+  s.obstacles.push({ type: 'dove', x: 200, y: 40, baseY: 40, age: 0, cooIn: 0.3, cooCount: 0 });
+  let maxCoo = 0;
+  let sawCoo = false;
+  for (let i = 0; i < Math.round(6 / DT); i++) {
+    G.step(s, idle());
+    const n = s.obstacles.filter((o) => o.type === 'coo').length;
+    if (n) sawCoo = true;
+    maxCoo = Math.max(maxCoo, n);
+  }
+  assert.ok(sawCoo, '要有「咕」');
+  assert.ok(maxCoo <= 4, '同時最多幾個字：' + maxCoo);
+  // 斑鳩飛走後，字也要在 life 秒內消失
+  s.obstacles = s.obstacles.filter((o) => o.type === 'coo');
+  run(s, idle(), C.coo.life + 0.1);
+  assert.equal(s.obstacles.length, 0);
+});
+
+test('O1 行道樹上站著黑冠麻鷺：會縮脖子和伸長，伸長時變高，撞到也會扣血', () => {
+  let seq = [0.5, 0.1]; // 第一個決定樹高，第二個 < 0.4 代表有麻鷺
+  const r = () => seq.shift();
+  const o = { ...G.makeObstacle('tree', r), x: 100, age: 0 };
+  assert.equal(o.heron, true);
+  const topAt = (age) => Math.min(...G.obstacleRects({ ...o, age }).map((q) => q.y));
+  assert.equal(topAt(0), o.top - C.heron.down, '縮脖子');
+  assert.equal(topAt(C.heron.every * 1.5), o.top - C.heron.up, '伸長');
+  assert.ok(C.heron.up - C.heron.down >= 6, '兩個樣子要差很多');
+  const s = quiet();
+  s.drone = { x: 100 - 6, y: o.top - C.heron.down + 2, vy: 0 };
+  s.obstacles.push(o);
+  G.step(s, idle());
+  assert.equal(s.hp, C.hp - 1);
+});
+
+test('O1 招牌是一串疊在牆上的直立招牌，中間的縫飛不過去', () => {
+  for (let k = 0; k < 20; k++) {
+    let n = k;
+    const r = () => ((n = (n * 9301 + 49297) % 233280) / 233280);
+    const o = G.makeObstacle('sign', r);
+    assert.ok(o.signs.length >= 1);
+    const ys = o.signs.map((q) => [q.y, q.y + q.h]).sort((a, b) => a[0] - b[0]);
+    assert.ok(ys[0][0] <= 0, '最上面接到畫面頂端');
+    for (let i = 1; i < ys.length; i++) assert.ok(ys[i][0] - ys[i - 1][1] < 6, '縫要比無人機小');
+    for (const q of o.signs) assert.ok(G.SIGN_TEXTS.includes(q.text));
+  }
+});
+
+// ---------- 第二階段：路人、煙圈、每種人的行為、場景 ----------
+function walkerAt(s, kind, x, opts = {}) {
+  const p = { kind, x, y: GROUND_Y - (opts.h || C.smokerH), h: opts.h || C.smokerH, walk: opts.walk || 0, state: 'ok', age: 0, sniffIn: 9, sniff: 0 };
+  s.walkers.push(p);
+  return p;
+}
+const flatShot = (s, x, y) => s.waters.push({ x, y, vx: C.waterSpeed, vy: 0, ox: x, oy: y });
+
+test('P1 噴到不抽菸的路人扣 50 分，停在原地滴水，不能再被噴到', () => {
+  const s = quiet();
+  s.score = 120;
+  const p = walkerAt(s, 'queue', 120);
+  flatShot(s, 90, 140);
+  run(s, idle(), 0.3);
+  assert.equal(s.score, 120 - C.penalty);
+  assert.equal(p.state, 'wet');
+  assert.ok(s.popups.some((q) => q.text === '-' + C.penalty && q.bad), '跳出紅色 -50');
+  // 過了擋水的時間再噴一次：水穿過去，打到後面抽菸的人
+  run(s, idle(), C.shield);
+  const behind = smokerAt(s, p.x + 40);
+  behind.move = 'stand';
+  flatShot(s, p.x - 30, 140);
+  run(s, idle(), 0.4);
+  assert.equal(behind.state, 'fleeing', '水穿過滴水的路人');
+  assert.equal(s.score, 120 - C.penalty + C.hitScore, '不會再扣分');
+});
+
+test('P1 分數最低是 0，不會變負的', () => {
+  const s = quiet();
+  s.score = 30;
+  walkerAt(s, 'queue', 120);
+  flatShot(s, 90, 140);
+  run(s, idle(), 0.3);
+  assert.equal(s.score, 0);
+});
+
+test('P1 滴水的路人停在原地（只跟著地面捲動）', () => {
+  const s = quiet();
+  const p = walkerAt(s, 'student', 150, { walk: -1 });
+  p.state = 'wet';
+  p.wetT = 0;
+  const x = p.x;
+  G.step(s, idle());
+  assert.ok(Math.abs(p.x - (x - C.baseScroll * DT)) < 1e-9);
+});
+
+test('P2 藍白拖阿伯會間歇往上吐煙圈，煙圈往上飄、到半空中散掉', () => {
+  const s = quiet();
+  const p = smokerAt(s, 120);
+  Object.assign(p, { look: 2, move: 'stand', ringIn: 0.1 });
+  s.time = 0;
+  let ring = null;
+  for (let i = 0; i < 20 && !ring; i++) {
+    p.x = 120;
+    G.step(s, idle());
+    ring = s.obstacles.find((o) => o.type === 'ring');
+  }
+  assert.ok(ring, '要吐出煙圈');
+  const y = ring.y;
+  G.step(s, idle());
+  assert.ok(ring.y < y, '往上飄');
+  assert.ok(p.ringIn >= C.ring.every[0] - 0.1, '下一個要等一陣子');
+  ring.x = W - 10; // 放到右邊，飄到頂之前不會先捲出畫面
+  run(s, idle(), (ring.y - C.ring.top) / C.ring.rise + 0.1);
+  assert.ok(ring.x > 0, '還在畫面裡');
+  assert.ok(!s.obstacles.includes(ring), '飄到半空中就散掉，不是飄出畫面才消失');
+});
+
+test('P2 煙圈不是瞄準無人機：只往正上方飄', () => {
+  const s = quiet();
+  s.obstacles.push({ type: 'ring', x: 100, y: 110, age: 0 });
+  s.drone = { x: 20, y: 30, vy: 0 };
+  const o = s.obstacles[0];
+  G.step(s, idle());
+  assert.ok(Math.abs(o.x - (100 - C.baseScroll * DT)) < 1e-9, '水平只跟著地面捲動');
+});
+
+test('P2 水可以打散煙圈，打散不加分；撞到煙圈扣血', () => {
+  const s = quiet();
+  s.obstacles.push({ type: 'ring', x: 120, y: 60, age: 0 });
+  flatShot(s, 90, 63);
+  run(s, idle(), 0.3);
+  assert.equal(s.obstacles.length, 0, '打散了');
+  assert.equal(s.score, 0, '不加分');
+  const s2 = quiet();
+  s2.obstacles.push({ type: 'ring', x: 100, y: 60, age: 0 });
+  s2.drone = { x: 97, y: 59, vy: 0 };
+  G.step(s2, idle());
+  assert.equal(s2.hp, C.hp - 1);
+});
+
+test('P2 旁邊有樹時不吐煙圈（O4）', () => {
+  const s = quiet();
+  treeAt(s, 130, 80);
+  const p = smokerAt(s, 120);
+  Object.assign(p, { look: 2, move: 'stand', ringIn: 0.05 });
+  for (let i = 0; i < 10; i++) G.step(s, idle());
+  assert.equal(s.obstacles.filter((o) => o.type === 'ring').length, 0);
+});
+
+test('P3 上班族走一走會停下來看手機', () => {
+  const s = quiet();
+  const p = smokerAt(s, 150);
+  Object.assign(p, { look: 0, move: 'walk', walk: -1, phoneIn: 0.05, phone: 0 });
+  let stopped = 0;
+  for (let i = 0; i < Math.round(1 / DT); i++) {
+    const x = p.x;
+    G.step(s, idle());
+    if (Math.abs(p.x - x + C.baseScroll * DT) < 1e-9) stopped++;
+  }
+  assert.ok(stopped * DT >= C.phone.stop - 0.3 || stopped > 30, '要停下來一陣子：' + stopped);
+});
+
+test('P3 工地師傅蹲著抽，比較矮', () => {
+  const s = G.createGame(21);
+  s.hp = 1e9;
+  let worker = null;
+  for (let i = 0; i < Math.round(120 / DT) && !worker; i++) {
+    G.step(s, idle());
+    worker = s.smokers.find((p) => p.look === 1);
+  }
+  assert.ok(worker);
+  assert.equal(worker.h, C.squatH);
+  assert.ok(C.squatH < C.smokerH);
+  assert.equal(worker.move, 'stand');
+});
+
+test('P3 學生經過抽菸的人旁邊會加快腳步，離開後恢復', () => {
+  const s = quiet();
+  const st = walkerAt(s, 'student', 200, { walk: -1 });
+  const sm = smokerAt(s, 200 - C.smellRange * 3);
+  sm.move = 'stand';
+  let x = st.x;
+  G.step(s, idle());
+  const slow = (st.x - x) / DT + C.baseScroll;
+  st.x = sm.x + 10;
+  x = st.x;
+  G.step(s, idle());
+  const fast = (st.x - x) / DT + C.baseScroll;
+  assert.ok(Math.abs(slow + C.walkSpeed) < 1e-6, '平常速度');
+  assert.ok(Math.abs(fast + C.walkSpeed * C.studentRush) < 1e-6, '聞到煙味加速');
+  assert.equal(st.rush, true, '摀鼻子');
+});
+
+test('P3 狗停下來聞，人也跟著停', () => {
+  const s = quiet();
+  const p = walkerAt(s, 'dog', 150, { walk: 1 });
+  p.sniffIn = 0.02;
+  run(s, idle(), 0.1);
+  const x = p.x;
+  G.step(s, idle());
+  assert.ok(Math.abs(p.x - (x - C.baseScroll * DT)) < 1e-9, '停下來');
+});
+
+test('P3 紅燈時會走動的路人也停下來（T5）', () => {
+  const s = quiet();
+  s.time = C.signalPeriod * 1.5;
+  s.obstacles.push({ ...G.makeObstacle('light', () => 0.5), x: 100, age: 0 });
+  const p = walkerAt(s, 'student', 105, { walk: -1 });
+  const x = p.x;
+  G.step(s, idle());
+  assert.ok(Math.abs(p.x - (x - C.baseScroll * G.speedMul(s.time) * DT)) < 1e-9);
+});
+
+test('P4 場景：樹下下象棋、放學、公車站排隊（只有一個抽菸）、遛狗都會出現', () => {
+  const seen = { chess: false, student: 0, bus: false, dog: false };
+  for (let seed = 1; seed <= 6; seed++) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    const counted = new Set();
+    for (let i = 0; i < Math.round(150 / DT); i++) {
+      G.step(s, idle());
+      for (const o of s.props) {
+        if (counted.has(o)) continue;
+        counted.add(o);
+        if (o.type === 'chess') {
+          const tree = s.obstacles.find((q) => q.type === 'tree' && Math.abs(q.x + 16 - o.x) < 1);
+          assert.ok(tree, '棋桌在樹下');
+          const players = s.walkers.filter((p) => p.kind === 'chess' && Math.abs(p.x - o.x) < 15);
+          assert.equal(players.length, 2, '兩個阿公');
+          assert.ok(s.smokers.some((p) => p.look === 1 && Math.abs(p.x - o.x) < 6), '旁邊有蹲著抽菸的人在看');
+          seen.chess = true;
+        }
+        if (o.type === 'bus') {
+          const queue = s.walkers.filter((p) => p.kind === 'queue' && p.x > o.x && p.x < o.x + 45);
+          const smokers = s.smokers.filter((p) => p.x > o.x && p.x < o.x + 45 && p.lane === 1);
+          assert.equal(queue.length + smokers.length, 3, '排三個人');
+          assert.equal(smokers.length, 1, '其中一個在抽菸');
+          seen.bus = true;
+        }
+      }
+      for (const p of s.walkers) {
+        if (counted.has(p)) continue;
+        counted.add(p);
+        if (p.kind === 'student') seen.student++;
+        if (p.kind === 'dog') seen.dog = true;
+      }
+    }
+  }
+  assert.ok(seen.chess && seen.bus && seen.dog && seen.student >= 4, JSON.stringify(seen));
+});
+
+// 剛被打中的人擋水一下（12-07 使用者決定：按住連射時，不會一下子掃過好幾個人）
+function shieldCase(first) {
+  const s = quiet();
+  const front = first === 'smoker' ? smokerAt(s, 120) : walkerAt(s, 'queue', 120);
+  front.move = 'stand';
+  front.y = GROUND_Y - C.smokerH;
+  // 後面的人放遠一點：跑走的人往右跑，半秒內不會跑過他（跑過去之後本來就擋不到）
+  const behind = smokerAt(s, 235);
+  behind.move = 'stand';
+  behind.y = GROUND_Y - C.smokerH;
+  const t0 = s.time;
+  let firstHitAt = null;
+  let behindAt = null;
+  // 一直從左邊平射（像按住滑鼠），每 1/12 秒一發
+  for (let i = 0; i < Math.round(1.5 / DT); i++) {
+    if (i % 5 === 0) flatShot(s, 95, 140);
+    G.step(s, idle());
+    if (firstHitAt === null && front.state !== (first === 'smoker' ? 'smoking' : 'ok')) firstHitAt = s.time - t0;
+    if (behindAt === null && behind.state === 'fleeing') behindAt = s.time - t0;
+  }
+  return { firstHitAt, behindAt, s };
+}
+
+test('T3 按住連射：剛被打中的人擋水半秒，之後水才穿過去打到後面的人', () => {
+  const { firstHitAt, behindAt } = shieldCase('smoker');
+  assert.ok(firstHitAt !== null && behindAt !== null, '兩個都要打到');
+  assert.ok(behindAt - firstHitAt >= C.shield, '後面的人至少隔半秒：' + (behindAt - firstHitAt).toFixed(2));
+  assert.ok(behindAt - firstHitAt < C.shield + 0.2, '過了半秒就打得到：' + (behindAt - firstHitAt).toFixed(2));
+});
+
+test('P1 按住連射：噴錯的路人也擋水半秒，不會馬上連帶噴到後面的人', () => {
+  const { firstHitAt, behindAt, s } = shieldCase('walker');
+  assert.ok(firstHitAt !== null && behindAt !== null);
+  assert.ok(behindAt - firstHitAt >= C.shield);
+  assert.equal(s.score, C.hitScore, '-50 之後 +100，最低 0：0→0→100');
+});
+
+test('P2 藍白拖阿伯走進畫面後很快吐第一個煙圈，在畫面外不吐（12-07 試玩：原本常常沒吐就走掉）', () => {
+  const s = quiet();
+  const p = smokerAt(s, W + 40);
+  Object.assign(p, { look: 2, move: 'stand', ringIn: 0.2 }); // 倒數很短：如果在畫面外就倒數，會在畫面外吐
+  let ring = null;
+  for (let i = 0; i < Math.round(4 / DT) && !ring; i++) {
+    G.step(s, idle());
+    ring = s.obstacles.find((o) => o.type === 'ring');
+  }
+  assert.ok(ring, '要吐出煙圈');
+  assert.ok(ring.x + 3 <= W - 16, '在畫面裡才吐：' + ring.x.toFixed(1));
+  const s2 = quiet();
+  const p2 = smokerAt(s2, W + 4);
+  Object.assign(p2, { look: 2, move: 'stand', ringIn: C.ring.first[1] }); // 最慢的情況
+  let ring2 = null;
+  for (let i = 0; i < Math.round(4 / DT) && !ring2; i++) {
+    G.step(s2, idle());
+    ring2 = s2.obstacles.find((o) => o.type === 'ring');
+  }
+  assert.ok(ring2 && ring2.x > W * 0.6, '走進畫面不到三分之一就吐');
+});
+
+test('P2 遊戲裡出現的藍白拖阿伯，進畫面後最多 0.9 秒就吐第一個', () => {
+  const s = G.createGame(3);
+  s.hp = 1e9;
+  const seen = new Set();
+  for (let i = 0; i < Math.round(90 / DT); i++) {
+    G.step(s, idle());
+    for (const p of s.smokers) {
+      if (p.look !== 2 || seen.has(p)) continue;
+      seen.add(p);
+      assert.ok(p.ringIn <= C.ring.first[1], '剛出現時的倒數：' + p.ringIn.toFixed(2));
+    }
+  }
+  assert.ok(seen.size >= 3);
+});
+
+// ---------- 第三階段：時段（N）、手機搖桿（R） ----------
+test('N1 60 秒轉黃昏、120 秒轉夜晚，每次 8 秒慢慢變色，之後一直是夜晚', () => {
+  assert.equal(G.phaseAt(0), 'day');
+  assert.equal(G.phaseAt(59.9), 'day');
+  assert.equal(G.phaseAt(60), 'dusk');
+  assert.equal(G.phaseAt(119.9), 'dusk');
+  assert.equal(G.phaseAt(120), 'night');
+  assert.equal(G.phaseAt(9999), 'night');
+  assert.deepEqual(G.phaseMix(30), { from: 'day', to: 'dusk', t: 0 });
+  assert.deepEqual(G.phaseMix(64), { from: 'day', to: 'dusk', t: 0.5 });
+  assert.deepEqual(G.phaseMix(90), { from: 'day', to: 'dusk', t: 1 });
+  assert.deepEqual(G.phaseMix(124), { from: 'dusk', to: 'night', t: 0.5 });
+  assert.deepEqual(G.phaseMix(500), { from: 'dusk', to: 'night', t: 1 });
+});
+
+// 跑幾局，記下每個人、每隻鳥第一次出現時是哪個時段
+function whoAppears(seeds, seconds) {
+  const out = { day: new Set(), dusk: new Set(), night: new Set() };
+  for (const seed of seeds) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    const seen = new Set();
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      G.step(s, idle());
+      const ph = G.phaseAt(s.time);
+      for (const p of s.smokers) if (!seen.has(p)) seen.add(p), out[ph].add(['', 'worker', 'uncle', 'youth'][p.look] || 'office');
+      for (const p of s.walkers) if (!seen.has(p)) seen.add(p), out[ph].add(p.kind);
+      for (const o of s.obstacles) if (!seen.has(o)) seen.add(o), out[ph].add(o.type);
+      for (const o of s.props) if (!seen.has(o)) seen.add(o), out[ph].add(o.type);
+    }
+  }
+  return out;
+}
+
+test('N3、N4 每個時段出現的人和鳥不一樣', () => {
+  const a = whoAppears([1, 2, 3, 4], 200);
+  const has = (ph, list) => list.forEach((k) => assert.ok(a[ph].has(k), `${ph} 要有 ${k}`));
+  const not = (ph, list) => list.forEach((k) => assert.ok(!a[ph].has(k), `${ph} 不會有 ${k}`));
+  has('day', ['office', 'worker', 'uncle', 'dog', 'queue', 'chess', 'sparrow', 'dove']);
+  not('day', ['youth', 'student', 'jogger', 'bat']);
+  has('dusk', ['office', 'uncle', 'student', 'dog', 'queue', 'bat', 'sparrow', 'dove']);
+  not('dusk', ['youth', 'jogger']);
+  has('night', ['youth', 'office', 'uncle', 'jogger', 'dog', 'queue', 'bat']);
+  not('night', ['student', 'chess', 'worker', 'sparrow', 'dove']);
+});
+
+test('N3 夜晚騎樓下兩個年輕人面對面站著抽菸', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    s.time = C.phase.night;
+    for (let i = 0; i < Math.round(60 / DT); i++) {
+      G.step(s, idle());
+      const pair = s.smokers.filter((p) => p.look === 3 && p.move === 'stand' && p.lane === 0);
+      for (const p of pair) {
+        const q = pair.find((o) => o !== p && Math.abs(o.x - p.x - 10) < 0.01);
+        if (q) {
+          assert.equal(p.face, 1, '左邊的面向右');
+          assert.equal(q.face, 0, '右邊的面向左');
+          return;
+        }
+      }
+    }
+  }
+  assert.fail('沒有出現兩個年輕人一起');
+});
+
+test('N3 夜跑的人跑得比走路快很多', () => {
+  const s = quiet();
+  const p = walkerAt(s, 'jogger', 150, { walk: -1 });
+  const x = p.x;
+  G.step(s, idle());
+  assert.ok(Math.abs((p.x - x) / DT + C.baseScroll + C.jogSpeed) < 1e-6);
+  assert.ok(C.jogSpeed >= C.walkSpeed * 3);
+});
+
+test('N4 蝙蝠忽高忽低，比麻雀上下晃得多', () => {
+  const s = quiet();
+  s.obstacles.push({ type: 'bat', x: 200, y: 60, baseY: 60, age: 0 });
+  const b = s.obstacles[0];
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < Math.round(1.5 / DT); i++) {
+    G.step(s, idle());
+    lo = Math.min(lo, b.y);
+    hi = Math.max(hi, b.y);
+  }
+  assert.ok(hi - lo > C.sparrow.wave * 2 * 2, '晃動範圍 ' + (hi - lo).toFixed(1));
+  assert.ok(hi - lo > C.bat.wave * 2 + 1, '除了大幅上下，還會不規則地抖：' + (hi - lo).toFixed(1));
+});
+
+test('R2 手機搖桿：拖越遠飛越快，最快和鍵盤一樣', () => {
+  const s = quiet();
+  s.drone = { x: 100, y: 50, vy: 0 };
+  G.step(s, { ...idle(), stickX: 0.5, stickY: 0 });
+  assert.ok(Math.abs(s.drone.x - (100 + 0.5 * C.droneSpeed * DT)) < 1e-9, '拖一半，速度一半');
+  s.drone = { x: 100, y: 50, vy: 0 };
+  G.step(s, { ...idle(), stickX: 3, stickY: 4 });
+  assert.ok(Math.abs(Math.hypot(s.drone.x - 100, s.drone.y - 50) - C.droneSpeed * DT) < 1e-9, '拖很遠，最快和鍵盤一樣');
+});

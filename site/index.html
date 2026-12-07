@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>無菸巡邏隊</title>
+<style>
+  @font-face { font-family: GamePixelTC; src: url(fonts/Cubic_11.woff2) format("woff2"); }
+  :root { --s: 3; --ink: #f8f0d8; --shade: #203048; --accent: #f8c040; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  /* R5：手機上不會被捲動、縮放，長按不會跳出選單或選到字 */
+  html, body, #stage { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #stage { position: relative; }
+  #game { display: block; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; }
+  #stage.aiming #game { cursor: none; }
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: calc(var(--s) * 3px); background: rgba(16, 24, 40, .72); -webkit-font-smoothing: none; color: var(--ink);
+    font: calc(var(--s) * 12px)/1.3 GamePixelTC, "Microsoft JhengHei", sans-serif; text-align: center;
+  }
+  .screen[hidden] { display: none; }
+  .screen h1 { margin: 0; font-weight: normal; font-size: calc(var(--s) * 24px); color: var(--accent); text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 var(--shade); }
+  .screen h2 { margin: 0; font-weight: normal; font-size: calc(var(--s) * 24px); color: var(--accent); }
+  .keys { display: grid; grid-template-columns: auto auto; gap: calc(var(--s) * 1px) calc(var(--s) * 6px); text-align: left; }
+  .keys b { color: var(--accent); font-weight: normal; text-align: right; }
+  .big { font-size: calc(var(--s) * 12px); }
+  .new { color: #f87070; }
+  .hint { animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+  /* 觸控（手機、平板）：換成觸控的說明，顯示暫停鈕和搖桿（R） */
+  .touch-only { display: none; }
+  html.touch .touch-only { display: revert; }
+  html.touch .keys.touch-only { display: grid; }
+  html.touch .mouse-only { display: none; }
+  .portrait-only { display: none; }
+  @media (orientation: portrait) { html.touch .portrait-only { display: block; } html.touch body { align-items: flex-start; } }
+  #pauseBtn {
+    position: absolute; top: calc(var(--s) * 3px); right: calc(var(--s) * 22px); display: none; z-index: 2;
+    width: calc(var(--s) * 13px); height: calc(var(--s) * 11px); padding: 0; border: calc(var(--s) * 1px) solid var(--shade);
+    background: rgba(248, 240, 216, .85); color: var(--shade); font: calc(var(--s) * 8px)/1 GamePixelTC, sans-serif;
+  }
+  html.touch #stage.playing #pauseBtn { display: block; }
+  #stick, #knob { position: fixed; border-radius: 50%; pointer-events: none; display: none; z-index: 3; }
+  #stick { width: 96px; height: 96px; margin: -48px 0 0 -48px; border: 3px solid rgba(248, 240, 216, .7); background: rgba(16, 24, 40, .35); }
+  #knob { width: 44px; height: 44px; margin: -22px 0 0 -22px; background: rgba(248, 240, 216, .85); border: 3px solid #203048; }
+  #stick.on, #knob.on { display: block; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="240" height="160"></canvas>
+  <button id="pauseBtn" type="button" aria-label="暫停">❚❚</button>
+
+  <div class="screen" id="title">
+    <h1>無菸巡邏隊</h1>
+    <div class="keys mouse-only">
+      <b>方向鍵／WASD</b><span>移動</span>
+      <b>滑鼠</b><span>瞄準</span>
+      <b>左鍵</b><span>射水（按住連射）</span>
+      <b>Esc／P</b><span>暫停</span>
+    </div>
+    <div class="keys touch-only">
+      <b>左下拖動</b><span>移動</span>
+      <b>點其他地方</b><span>往那裡射水（按住連射）</span>
+      <b>右上 ❚❚</b><span>暫停</span>
+    </div>
+    <div class="portrait-only">橫放比較好玩</div>
+    <div>最高分 <span data-best>0</span></div>
+    <div class="hint"><span class="mouse-only">點一下或按空白鍵開始</span><span class="touch-only">點一下開始</span></div>
+  </div>
+
+  <div class="screen" id="paused" hidden>
+    <h2>暫停</h2>
+    <div class="hint"><span class="mouse-only">按 Esc 或 P 繼續</span><span class="touch-only">點一下繼續</span></div>
+  </div>
+
+  <div class="screen" id="over" hidden>
+    <h2>遊戲結束</h2>
+    <div class="big">分數 <span data-score>0</span></div>
+    <div class="new" data-new hidden>新紀錄！</div>
+    <div>最高分 <span data-best>0</span></div>
+    <div class="hint"><span class="mouse-only">點一下或按空白鍵再玩一次</span><span class="touch-only">點一下再玩一次</span></div>
+  </div>
+</div>
+<div id="stick"></div><div id="knob"></div>
+<script src="game-core.js"></script>
+<script src="sprites.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
