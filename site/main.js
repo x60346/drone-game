@@ -42,7 +42,10 @@
   // ---------- 放大（G1） ----------
   function fit() {
     // 電腦用整數倍，像素最方正；手機螢幕小，用可以放到最大的倍數（R1）
-    const raw = Math.min(window.innerWidth / W, window.innerHeight / H);
+    // 手機橫拿：左右兩側各留至少 17% 寬給拇指，畫面放中間，手指才不會擋到畫面
+    const side = isTouch() && window.innerWidth > window.innerHeight ? Math.max(130, window.innerWidth * 0.17) : 0;
+    const raw = Math.min((window.innerWidth - 2 * side) / W, window.innerHeight / H);
+    if (document.documentElement.style) document.documentElement.style.setProperty('--side', side + 'px');
     const s = isTouch() ? Math.max(1, raw) : Math.max(1, Math.floor(raw));
     stage.style.width = W * s + 'px';
     stage.style.height = H * s + 'px';
