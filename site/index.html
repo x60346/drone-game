@@ -34,18 +34,24 @@
   html.touch .touch-only { display: revert; }
   html.touch .keys.touch-only { display: grid; }
   html.touch .mouse-only { display: none; }
-  .portrait-only { display: none; }
-  @media (orientation: portrait) { html.touch .portrait-only { display: block; } html.touch body { align-items: flex-start; } }
+  @media (orientation: portrait) { html.touch body { align-items: flex-start; } }
   #pauseBtn {
     position: absolute; top: calc(var(--s) * 3px); right: calc(var(--s) * 22px); display: none; z-index: 2;
     width: calc(var(--s) * 13px); height: calc(var(--s) * 11px); padding: 0; border: calc(var(--s) * 1px) solid var(--shade);
     background: rgba(248, 240, 216, .85); color: var(--shade); font: calc(var(--s) * 8px)/1 GamePixelTC, sans-serif;
   }
   html.touch #stage.playing #pauseBtn { display: block; }
-  #stick, #knob { position: fixed; border-radius: 50%; pointer-events: none; display: none; z-index: 3; }
-  #stick { width: 96px; height: 96px; margin: -48px 0 0 -48px; border: 3px solid rgba(248, 240, 216, .7); background: rgba(16, 24, 40, .35); }
-  #knob { width: 44px; height: 44px; margin: -22px 0 0 -22px; background: rgba(248, 240, 216, .85); border: 3px solid #203048; }
-  #stick.on, #knob.on { display: block; }
+  #stick, #knob, #aimStick, #aimKnob { position: fixed; border-radius: 50%; pointer-events: none; display: none; z-index: 3; }
+  #stick, #aimStick { width: 96px; height: 96px; margin: -48px 0 0 -48px; border: 3px solid rgba(248, 240, 216, .7); background: rgba(16, 24, 40, .35); }
+  #knob, #aimKnob { width: 44px; height: 44px; margin: -22px 0 0 -22px; background: rgba(248, 240, 216, .85); border: 3px solid #203048; }
+  #stick.on, #knob.on, #aimStick.on, #aimKnob.on { display: block; }
+  #aimKnob { background: rgba(144, 208, 248, .9); }
+  /* 直拿：畫面下方的空白處提示左右兩邊各管什麼（R1） */
+  #pad { display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 40vh; pointer-events: none; }
+  #pad div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: rgba(248, 240, 216, .45); font: 16px GamePixelTC, sans-serif; }
+  #pad div + div { border-left: 2px dashed rgba(248, 240, 216, .15); }
+  #pad i { width: 84px; height: 84px; border-radius: 50%; border: 3px solid rgba(248, 240, 216, .2); }
+  @media (orientation: portrait) { html.touch.playing #pad { display: flex; } }
 </style>
 </head>
 <body>
@@ -62,11 +68,10 @@
       <b>Esc／P</b><span>暫停</span>
     </div>
     <div class="keys touch-only">
-      <b>左下拖動</b><span>移動</span>
-      <b>點其他地方</b><span>往那裡射水（按住連射）</span>
+      <b>左半邊按住拖</b><span>移動</span>
+      <b>右半邊按住拖</b><span>往那個方向射水</span>
       <b>右上 ❚❚</b><span>暫停</span>
     </div>
-    <div class="portrait-only">橫放比較好玩</div>
     <div>最高分 <span data-best>0</span></div>
     <div class="hint"><span class="mouse-only">點一下或按空白鍵開始</span><span class="touch-only">點一下開始</span></div>
   </div>
@@ -84,7 +89,8 @@
     <div class="hint"><span class="mouse-only">點一下或按空白鍵再玩一次</span><span class="touch-only">點一下再玩一次</span></div>
   </div>
 </div>
-<div id="stick"></div><div id="knob"></div>
+<div id="pad"><div><i></i>移動</div><div><i></i>瞄準射水</div></div>
+<div id="stick"></div><div id="knob"></div><div id="aimStick"></div><div id="aimKnob"></div>
 <script src="game-core.js"></script>
 <script src="sprites.js"></script>
 <script src="main.js"></script>
