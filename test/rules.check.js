@@ -462,6 +462,31 @@ test('O4 每一步都有上下空隙（10 個種子，各 6 分鐘）', () => {
   }
 });
 
+// 正常玩的時候，150 秒後就是夜晚（只有蝙蝠），麻雀、斑鳩只在前面比較慢、比較少的時候出現。
+// 把時段固定住再跑一次，檢查麻雀、斑鳩在最快、最多的時候也一直有路（N1 之前的 O4 範圍）
+for (const [name, phase] of [['一直是白天', { dusk: 1e9, night: 1e9 }], ['一直是黃昏', { dusk: 0, night: 1e9 }]]) {
+  test(`O4 ${name}（麻雀、斑鳩、蝙蝠混著）也每一步都有上下空隙（5 個種子，各 6 分鐘）`, () => {
+    const saved = { ...C.phase };
+    Object.assign(C.phase, phase);
+    try {
+      for (let seed = 1; seed <= 5; seed++) {
+        const s = G.createGame(seed);
+        s.hp = 1e9;
+        for (let i = 0; i < Math.round(360 / DT); i++) {
+          G.step(s, idle());
+          const rects = s.obstacles.flatMap((o) => G.obstacleRects(o));
+          for (let x = 0; x <= W - C.droneW; x += 2) {
+            const gap = freeSpan(rects, x);
+            assert.ok(gap >= C.droneH + 6, `${name}、種子 ${seed}、第 ${(i * DT).toFixed(1)} 秒、x=${x}：空隙只有 ${gap}`);
+          }
+        }
+      }
+    } finally {
+      Object.assign(C.phase, saved);
+    }
+  });
+}
+
 test('O4 兩個固定障礙物（紅綠燈、行道樹、吊車、招牌）至少相隔 80 像素', () => {
   for (let seed = 1; seed <= 10; seed++) {
     const s = G.createGame(seed);

@@ -36,7 +36,7 @@ function boot(storage = new Map()) {
   const isNew = el();
   const canvas = el({ getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 720, height: 480 }) });
   const stage = el();
-  const extras = { stick: el(), knob: el(), pauseBtn: el() };
+  const extras = { stick: el(), knob: el(), aimStick: el(), aimKnob: el(), pauseBtn: el() };
   const doc = {
     hidden: false,
     ...listeners(),
@@ -259,25 +259,87 @@ test('R2 左下按住往右上拖：往右上飛；拖一半速度一半；放�
   assert.equal(d.x, x2, '放開就停');
 });
 
-test('R3 搖桿以外的地方按下：往手指的位置射水，按住連射，手指移動瞄準跟著移動', async () => {
+// 推瞄準搖桿：從 (x, y) 按下，往 deg 度的方向推到底（0 度是右，90 度是下）
+function pushAim(t, id, x, y, deg) {
+  t.touch('touchstart', id, x, y);
+  const r = (deg * Math.PI) / 180;
+  t.touch('touchmove', id, x + 40 * Math.cos(r), y + 40 * Math.sin(r));
+}
+const angle = (w) => (assert.ok(w, '有射出水'), (Math.atan2(w.vy, w.vx) * 180) / Math.PI);
+
+test('R3 右半邊按住拖是瞄準搖桿：往哪推就往那個方向射，按住連射，放開就停', async () => {
   const t = await startedByTouch();
   const g = t.api.game;
   g.drone.x = 60;
   g.drone.y = 60;
-  t.touch('touchstart', 2, 600, 60); // 右上（遊戲座標 200, 20）
-  t.frame(17);
-  assert.equal(g.waters.length, 1, '馬上射一發');
-  assert.ok(g.waters[0].vx > 0 && g.waters[0].vy < 0, '往右上');
+  pushAim(t, 2, 600, 240, -45); // 往右上推
+  assert.ok(t.extras.aimStick.classList.contains('on'), '瞄準搖桿出現');
+  for (let i = 0; i < 2; i++) t.frame(17);
+  const first = g.waters[g.waters.length - 1];
+  assert.ok(Math.abs(angle(first) + 45) < 3, '往右上射：' + angle(first).toFixed(1));
   for (let i = 0; i < 12; i++) t.frame(17);
   assert.ok(g.waters.length >= 3, '按住連射');
-  t.touch('touchmove', 2, 600, 330); // 手指移到右下（遊戲座標 200, 110）
+  t.touch('touchmove', 2, 600, 280); // 改成往下推
   for (let i = 0; i < 6; i++) t.frame(17);
   const last = g.waters[g.waters.length - 1];
-  assert.ok(last.vy > 0, '最新的一發往右下');
-  t.touch('touchend', 2, 600, 330);
+  assert.ok(Math.abs(angle(last) - 90) < 3, '最新的一發往下：' + angle(last).toFixed(1));
+  t.touch('touchend', 2, 600, 280);
+  assert.ok(!t.extras.aimStick.classList.contains('on'), '瞄準搖桿收起來');
   const before = new Set(g.waters);
   for (let i = 0; i < 12; i++) t.frame(17);
   assert.ok(g.waters.every((w) => before.has(w)), '放開後不再射');
+});
+
+test('R3 只按一下沒有推：照上一次的方向射一發（還沒推過是往右下）；按著還沒推不會射', async () => {
+  const t = await startedByTouch();
+  const g = t.api.game;
+  g.drone.x = 60;
+  g.drone.y = 60;
+  t.touch('touchstart', 2, 600, 240);
+  for (let i = 0; i < 6; i++) t.frame(17);
+  assert.equal(g.waters.length, 0, '按著還沒推，不射');
+  t.touch('touchend', 2, 600, 240);
+  t.frame(17);
+  const a = angle(g.waters[0]);
+  assert.ok(a > 20 && a < 45, '往右下：' + a.toFixed(1));
+  t.touch('touchstart', 2, 600, 240);
+  t.touch('touchmove', 2, 560, 240); // 往左推
+  t.touch('touchend', 2, 560, 240);
+  for (let i = 0; i < 6; i++) t.frame(17);
+  const n = g.waters.length;
+  t.touch('touchstart', 3, 650, 100); // 只按一下，沒有推
+  t.touch('touchend', 3, 650, 100);
+  t.frame(17);
+  assert.equal(g.waters.length, n + 1, '射出一發');
+  assert.ok(Math.abs(Math.abs(angle(g.waters[n])) - 180) < 3, '照上一次的方向（往左）');
+});
+
+test('R3 輔助瞄準：方向差一點點會自動對準那個人（連他走的方向一起算），差太多就不會', async () => {
+  const t = await startedByTouch();
+  const g = t.api.game;
+  g.drone.x = 40;
+  g.drone.y = 60;
+  const p = { kind: 'smoker', x: 150, y: G.LANES[1] - 20, h: 20, lane: 1, move: 'stand', walk: 0, state: 'smoking', age: 0, ringIn: Infinity };
+  g.smokers.push(p);
+  t.frame(17);
+  t.frame(17); // 先看他怎麼移動
+  // 往他現在的位置偏 9 度推：沒有輔助會射到別的地方；他還會往左走，所以還要算提前量
+  const d = g.drone;
+  const now = (Math.atan2(p.y + p.h / 2 - (d.y + G.C.droneH - 2), p.x + 4 - (d.x + G.C.droneW / 2)) * 180) / Math.PI;
+  pushAim(t, 2, 600, 240, now - 9);
+  t.frame(17);
+  t.touch('touchend', 2, 600, 240);
+  for (let i = 0; i < 40; i++) t.frame(17);
+  assert.equal(g.score, 100, '自動對準，噴中');
+  // 差太多（往 70 度推）：照推的方向射，不會對準
+  g.smokers.push({ ...p, x: 150, state: 'smoking' });
+  t.frame(17);
+  t.frame(17);
+  pushAim(t, 3, 600, 240, 70);
+  t.frame(17);
+  t.touch('touchend', 3, 600, 240);
+  const w = g.waters[g.waters.length - 1];
+  assert.ok(Math.abs(angle(w) - 70) < 1, '照推的方向：' + angle(w).toFixed(1));
 });
 
 test('R2、R3 一手移動、一手射水可以同時', async () => {
@@ -287,7 +349,7 @@ test('R2、R3 一手移動、一手射水可以同時', async () => {
   g.drone.y = 60;
   t.touch('touchstart', 1, 100, 400);
   t.touch('touchmove', 1, 100, 360); // 往上
-  t.touch('touchstart', 2, 600, 200); // 射水
+  pushAim(t, 2, 600, 200, 0); // 往右射水
   for (let i = 0; i < 10; i++) t.frame(17);
   assert.ok(g.drone.y < 56, '一邊往上飛');
   assert.ok(g.waters.length >= 2, '一邊射水');
@@ -308,16 +370,19 @@ test('R4 右上暫停鈕可以暫停，點一下繼續；暫停時放開所有�
   assert.equal(t.api.game.waters.length, 0, '繼續的那一下不會射水');
 });
 
-test('R2、R3 左上不是搖桿，按下去是射水', async () => {
+test('R2、R3 左半邊哪裡按都是移動搖桿（上面也可以），右半邊哪裡按都是瞄準搖桿', async () => {
   const t = await startedByTouch();
   const g = t.api.game;
   g.drone.x = 120;
   g.drone.y = 60;
-  t.touch('touchstart', 1, 100, 100); // 左邊、上半部
+  t.touch('touchstart', 1, 300, 60); // 左半邊、最上面
   t.frame(17);
-  assert.ok(!t.extras.stick.classList.contains('on'), '沒有出現搖桿');
-  assert.equal(g.waters.length, 1, '往那裡射水');
-  assert.ok(g.waters[0].vx < 0, '往左');
+  assert.ok(t.extras.stick.classList.contains('on'), '出現移動搖桿');
+  assert.equal(g.waters.length, 0, '不會射水');
+  pushAim(t, 2, 400, 440, 0); // 右半邊、最下面
+  t.frame(17);
+  assert.ok(t.extras.aimStick.classList.contains('on'), '出現瞄準搖桿');
+  assert.equal(g.waters.length, 1, '射水');
 });
 
 test('R3 很快點一下（按下和放開都在兩次更新之間）也會射出一發', async () => {

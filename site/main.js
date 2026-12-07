@@ -115,35 +115,99 @@
   stage.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // ---------- 手機、平板（R） ----------
-  // 左下區域按下去：搖桿出現在手指的位置（R2）。其他地方按下去：往手指的位置射水，按住連射（R3）。
+  // 兩個「哪裡按下就出現在哪裡」的搖桿，不用找固定位置（R2、R3）：
+  // 螢幕左半邊按下是移動搖桿；右半邊按下是瞄準搖桿，往哪推就往那個方向射水，按住連射，放開就停。
+  // 瞄準方向接近某個人時，會自動對準他（輔助瞄準，路人也會被對準，要自己判斷該不該射）。
   // 用手指的編號分開記，一手移動、一手射水互不干擾。
   const STICK_R = 40; // 手指拖多遠算推到底（螢幕像素）
   const STICK_DEAD = 0.15; // 只動一點點不算
-  const touch = { stickId: null, sx: 0, sy: 0, dx: 0, dy: 0, fireId: null, ignore: new Set() };
-  let touchFiring = false;
-  const stickEl = document.getElementById('stick');
-  const knobEl = document.getElementById('knob');
+  const AIM_DEAD = 8; // 瞄準搖桿拖超過幾個像素才換方向
+  const ASSIST = 0.22; // 輔助瞄準：方向差多少（弧度，約 13 度）以內會對準那個人
   const pauseBtn = document.getElementById('pauseBtn');
-  const inStickZone = (t) => t.clientX < window.innerWidth * 0.4 && t.clientY > window.innerHeight * 0.5;
-  function showStick(on) {
-    stickEl.classList.toggle('on', on);
-    knobEl.classList.toggle('on', on);
-    stickEl.style.left = touch.sx + 'px';
-    stickEl.style.top = touch.sy + 'px';
-    knobEl.style.left = touch.sx + touch.dx + 'px';
-    knobEl.style.top = touch.sy + touch.dy + 'px';
+  const makeStick = (base, knob) => ({ id: null, sx: 0, sy: 0, dx: 0, dy: 0, base: document.getElementById(base), knob: document.getElementById(knob) });
+  const touch = { move: makeStick('stick', 'knob'), aim: makeStick('aimStick', 'aimKnob'), ignore: new Set() };
+  let touchFiring = false;
+  let lockOn = null;
+  let aimDir = { x: 0.85, y: 0.53 }; // 還沒推過瞄準搖桿時：往右下（地上的人）
+  const inMoveZone = (t) => t.clientX < window.innerWidth / 2;
+  function showStick(k, on) {
+    k.base.classList.toggle('on', on);
+    k.knob.classList.toggle('on', on);
+    k.base.style.left = k.sx + 'px';
+    k.base.style.top = k.sy + 'px';
+    k.knob.style.left = k.sx + k.dx + 'px';
+    k.knob.style.top = k.sy + k.dy + 'px';
   }
-  function aimAt(t) {
-    const p = toGame(t);
-    mouse.x = Math.min(W, Math.max(0, p.x));
-    mouse.y = Math.min(H, Math.max(0, p.y));
+  function grab(k, t) {
+    k.id = t.identifier;
+    k.sx = t.clientX;
+    k.sy = t.clientY;
+    k.dx = k.dy = 0;
+    showStick(k, true);
+  }
+  function drag(k, t) {
+    let dx = t.clientX - k.sx;
+    let dy = t.clientY - k.sy;
+    const len = Math.hypot(dx, dy);
+    if (len > STICK_R) {
+      dx *= STICK_R / len;
+      dy *= STICK_R / len;
+    }
+    k.dx = dx;
+    k.dy = dy;
+    showStick(k, true);
+  }
+  // 人往哪邊走（每秒幾像素），用上一次看到的位置算，給輔助瞄準預估提前量
+  const seen = new WeakMap();
+  function trackPeople() {
+    for (const p of [...game.smokers, ...game.walkers]) {
+      const prev = seen.get(p);
+      if (prev && game.time > prev.t) p.aimVx = (p.x - prev.x) / (game.time - prev.t);
+      seen.set(p, { x: p.x, t: game.time });
+    }
+  }
+  // 照瞄準方向算出要射的點（遊戲座標）；方向接近某人現在的位置就對準他，實際射向他會走到的地方（提前量）
+  function aimPoint() {
+    const d = game.drone;
+    const ox = d.x + C.droneW / 2;
+    const oy = d.y + C.droneH - 2;
+    const want = Math.atan2(aimDir.y, aimDir.x);
+    let pick = null;
+    let bestDiff = ASSIST;
+    const people = [...game.smokers.filter((p) => p.state === 'smoking'), ...game.walkers.filter((p) => p.state === 'ok')];
+    for (const p of people) {
+      const cx = p.x + C.smokerW / 2;
+      if (cx < 0 || cx > W) continue;
+      const cy = p.y + p.h / 2;
+      const time = Math.hypot(cx - ox, cy - oy) / C.waterSpeed;
+      const tx = cx + (p.aimVx || 0) * time;
+      let diff = Math.abs(Math.atan2(cy - oy, cx - ox) - want); // 玩家看著他現在的位置推方向
+      if (diff > Math.PI) diff = 2 * Math.PI - diff;
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        pick = { x: tx, y: cy, lock: { x: cx, y: cy } };
+      }
+    }
+    if (pick) return pick; // 輔助瞄準
+    // 沒有人：沿著方向往前 60 像素（準心畫在那裡），停在畫面裡
+    return { x: Math.min(W - 1, Math.max(0, ox + aimDir.x * 60)), y: Math.min(H - 1, Math.max(0, oy + aimDir.y * 60)) };
+  }
+  function updateTouchAim(tap = false) {
+    if (!touchFiring && !tap) return;
+    const a = touch.aim;
+    if (Math.hypot(a.dx, a.dy) >= AIM_DEAD) aimDir = { x: a.dx / Math.hypot(a.dx, a.dy), y: a.dy / Math.hypot(a.dx, a.dy) };
+    const p = aimPoint();
+    mouse.x = p.x;
+    mouse.y = p.y;
+    lockOn = p.lock || null; // 準心畫在對準的人身上（實際射向他會走到的地方）
   }
   function stopTouches() {
-    touch.stickId = null;
-    touch.fireId = null;
-    touch.dx = touch.dy = 0;
+    for (const k of [touch.move, touch.aim]) {
+      k.id = null;
+      k.dx = k.dy = 0;
+      showStick(k, false);
+    }
     touchFiring = false;
-    showStick(false);
   }
   window.addEventListener('touchstart', (e) => {
     if (!isTouch()) {
@@ -163,47 +227,37 @@
         touch.ignore.add(t.identifier); // 開始遊戲的那一下不算射擊、不算搖桿
         continue;
       }
-      if (inStickZone(t) && touch.stickId === null) {
-        touch.stickId = t.identifier;
-        touch.sx = t.clientX;
-        touch.sy = t.clientY;
-        touch.dx = touch.dy = 0;
-        showStick(true);
-      } else if (touch.fireId === null) {
-        touch.fireId = t.identifier;
-        aimAt(t);
-        touchFiring = true;
-        if (clicks.length < 4) clicks.push({ x: mouse.x, y: mouse.y }); // 很快點一下也射一發
+      if (inMoveZone(t)) {
+        if (touch.move.id === null) grab(touch.move, t);
+      } else if (touch.aim.id === null) {
+        grab(touch.aim, t); // 推過一點點才開始射，免得照上一次的方向誤射
       }
     }
   }, { passive: false });
   window.addEventListener('touchmove', (e) => {
     e.preventDefault();
     for (const t of e.changedTouches) {
-      if (t.identifier === touch.stickId) {
-        let dx = t.clientX - touch.sx;
-        let dy = t.clientY - touch.sy;
-        const len = Math.hypot(dx, dy);
-        if (len > STICK_R) {
-          dx *= STICK_R / len;
-          dy *= STICK_R / len;
-        }
-        touch.dx = dx;
-        touch.dy = dy;
-        showStick(true);
-      } else if (t.identifier === touch.fireId) {
-        aimAt(t); // 手指移動，瞄準的地方跟著移動
+      if (t.identifier === touch.move.id) drag(touch.move, t);
+      else if (t.identifier === touch.aim.id) {
+        drag(touch.aim, t); // 手指移動，瞄準方向跟著改
+        if (Math.hypot(touch.aim.dx, touch.aim.dy) >= AIM_DEAD) touchFiring = true;
+        updateTouchAim();
       }
     }
   }, { passive: false });
   function touchEnd(e) {
     for (const t of e.changedTouches) {
       touch.ignore.delete(t.identifier);
-      if (t.identifier === touch.stickId) {
-        touch.stickId = null; // 放開搖桿就停（stickInput 只看還按著的搖桿）
-        showStick(false);
-      } else if (t.identifier === touch.fireId) {
-        touch.fireId = null;
+      if (t.identifier === touch.move.id) {
+        touch.move.id = null; // 放開搖桿就停（stickInput 只看還按著的搖桿）
+        showStick(touch.move, false);
+      } else if (t.identifier === touch.aim.id) {
+        if (!touchFiring) {
+          updateTouchAim(true); // 只按一下沒有推：照上一次的方向射一發
+          if (clicks.length < 4) clicks.push({ x: mouse.x, y: mouse.y }); // 很快點一下也射一發
+        }
+        touch.aim.id = null;
+        showStick(touch.aim, false);
         touchFiring = false; // 放開就不射
       }
     }
@@ -212,9 +266,10 @@
   window.addEventListener('touchcancel', touchEnd);
   // 搖桿推的方向和程度（-1～1）；推一點點不算
   function stickInput() {
-    if (touch.stickId === null) return [0, 0];
-    const x = touch.dx / STICK_R;
-    const y = touch.dy / STICK_R;
+    const k = touch.move;
+    if (k.id === null) return [0, 0];
+    const x = k.dx / STICK_R;
+    const y = k.dy / STICK_R;
     return Math.hypot(x, y) < STICK_DEAD ? [0, 0] : [x, y];
   }
   pauseBtn.addEventListener('click', () => {
@@ -258,6 +313,7 @@
     if (m !== 'play') clicks = [];
     if (m !== 'play') stopTouches();
     stage.classList.toggle('playing', m === 'play'); // 觸控時才顯示暫停鈕（R4）
+    document.documentElement.classList.toggle('playing', m === 'play'); // 直拿時顯示下方的操作提示（R1）
     mode = m;
     screens.title.hidden = m !== 'title';
     screens.paused.hidden = m !== 'paused';
@@ -297,6 +353,7 @@
       for (let i = 0; i < r.steps; i++) {
         // 很快點一下（按下和放開都在兩次更新之間）也要射出一發
         // 有點了還沒射的，先照點下去時的瞄準點射；否則按住時照準心現在的位置連射
+        updateTouchAim(); // 手機：照瞄準搖桿的方向和輔助瞄準，算出這一步要射的點
         const queued = clicks[0];
         input.fire = !!queued || (mouseDown && !needRelease) || touchFiring;
         input.aimX = queued ? queued.x : mouse.x;
@@ -304,6 +361,7 @@
         const before = game.cooldown;
         G.step(game, input);
         if (queued && game.cooldown > before) clicks.shift();
+        trackPeople();
       }
       handleEvents();
     } else {
@@ -549,8 +607,9 @@
   }
 
   function drawCrosshair() {
-    const x = Math.round(mouse.x);
-    const y = Math.round(mouse.y);
+    const at = touchFiring && lockOn ? lockOn : mouse;
+    const x = Math.round(at.x);
+    const y = Math.round(at.y);
     for (const [c, o] of [[PAL.textShade, 1], [PAL.text, 0]]) {
       rect(x - 4 + o, y + o, 3, 1, c);
       rect(x + 2 + o, y + o, 3, 1, c);
