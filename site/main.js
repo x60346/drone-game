@@ -13,6 +13,7 @@
     title: document.getElementById('title'),
     paused: document.getElementById('paused'),
     over: document.getElementById('over'),
+    tutorial: document.getElementById('tutorial'),
   };
 
   // ---------- 最高分（S2） ----------
@@ -46,6 +47,8 @@
     const side = isTouch() && window.innerWidth > window.innerHeight ? Math.max(130, window.innerWidth * 0.17) : 0;
     const raw = Math.min((window.innerWidth - 2 * side) / W, window.innerHeight / H);
     if (document.documentElement.style) document.documentElement.style.setProperty('--side', side + 'px');
+    // 報紙和教學蓋住整個視窗，照視窗大小放大（手機直拿時會比遊戲畫面大）
+    if (document.documentElement.style) document.documentElement.style.setProperty('--ps', Math.min(window.innerWidth / 236, window.innerHeight / 160));
     const s = isTouch() ? Math.max(1, raw) : Math.max(1, Math.floor(raw));
     stage.style.width = W * s + 'px';
     stage.style.height = H * s + 'px';
@@ -101,6 +104,7 @@
   });
   stage.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
+    if (e.target && e.target.closest && e.target.closest('button')) return; // 按鈕自己處理
     e.preventDefault();
     const p = toGame(e);
     mouse.x = p.x;
@@ -217,7 +221,7 @@
       document.documentElement.classList.add('touch');
       fit();
     }
-    if (e.target && e.target.closest && e.target.closest('#pauseBtn')) return; // 讓暫停鈕自己處理
+    if (e.target && e.target.closest && e.target.closest('button')) return; // 讓按鈕（暫停、靜音、怎麼玩）自己處理
     e.preventDefault(); // 不要再送一次滑鼠事件，也不要捲動、縮放
     for (const t of e.changedTouches) {
       if (mode === 'paused') {
@@ -318,9 +322,9 @@
     stage.classList.toggle('playing', m === 'play'); // 觸控時才顯示暫停鈕（R4）
     document.documentElement.classList.toggle('playing', m === 'play'); // 直拿時顯示下方的操作提示（R1）
     mode = m;
-    screens.title.hidden = m !== 'title';
-    screens.paused.hidden = m !== 'paused';
-    screens.over.hidden = m !== 'over';
+    for (const [k, el] of Object.entries(screens)) if (el) el.hidden = k !== m;
+    const mb = document.getElementById('muteBtn');
+    if (mb) mb.hidden = m === 'tutorial' || m === 'over'; // 教學、報紙上不放，免得擋到字
     for (const el of document.querySelectorAll('[data-best]')) el.textContent = best;
     if (m === 'over') {
       document.querySelector('[data-score]').textContent = game.score;
@@ -330,12 +334,15 @@
   }
 
   function tryStart() {
-    if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > 600)) {
-      game = G.createGame(seedFromUrl());
-      newRecord = false;
-      needRelease = mouseDown;
-      setMode('play');
-    }
+    if (mode === 'tutorial') return nextTut(); // 教學：點一下看下一張
+    if (mode === 'title' && !tutSeen()) return openTut(true); // 第一次玩先看教學
+    if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > 1200)) startGame(); // 報紙飛進來之後才能再玩
+  }
+  function startGame() {
+    game = G.createGame(seedFromUrl());
+    newRecord = false;
+    needRelease = mouseDown;
+    setMode('play');
   }
 
   // ---------- 主迴圈（K3：固定每步時間） ----------
@@ -363,6 +370,7 @@
         input.aimY = queued ? queued.y : mouse.y;
         const before = game.cooldown;
         G.step(game, input);
+        if (game.cooldown > before) sfx('shoot');
         if (queued && game.cooldown > before) clicks.shift();
         trackPeople();
       }
@@ -377,7 +385,8 @@
 
   function handleEvents() {
     for (const ev of game.events) {
-      if (ev === 'crash') {
+      if (SOUNDS[ev]) sfx(ev);
+      if (ev === 'crash' || ev === 'clear' || ev === 'busted') {
         // 先讀目前存的最高分：同時開兩個分頁時，才不會用舊的數字比較，把高分蓋掉（S2）
         best = Math.max(best, readBest());
         if (game.score > best) {
@@ -387,7 +396,10 @@
           writeBest(best);
         }
       }
-      if (ev === 'over') setMode('over');
+      if (ev === 'over') {
+        setMode('over');
+        showPaper(game);
+      }
     }
     game.events.length = 0;
   }
@@ -630,13 +642,21 @@
       stage.classList.remove('aiming');
       return;
     }
-    const g = game;
+    renderGame(game);
+    const aiming = mode === 'play' && (mouseInside || touchFiring);
+    stage.classList.toggle('aiming', aiming);
+    if (aiming) drawCrosshair();
+  }
+
+  // 畫一個遊戲狀態。opts.photo：報紙照片、教學圖用，不畫無人機和血、分數；opts.theme：指定色調
+  function renderGame(g, opts = {}) {
+    ctx.imageSmoothingEnabled = false;
     const mix = G.phaseMix(g.time);
-    T = S.mixTheme(mix.from, mix.to, mix.t);
+    T = opts.theme || S.mixTheme(mix.from, mix.to, mix.t);
     S.setAmbient(T.people);
     S.drawStreet(ctx, g.scrollX, T);
     for (const o of g.obstacles) if (o.type === 'sign') S.drawSignBuilding(ctx, o.x, T);
-    drawSpeedLines(g);
+    if (!opts.photo) drawSpeedLines(g);
     // 行人、棋桌、站牌照前後排序（看腳的位置）：後排先畫。棋桌和站牌在中排前面一點，
     // 所以樹下看棋的人（後排）在棋桌後面，下棋的阿公在前面
     const feet = (p) => (p.type ? G.LANES[1] - 0.5 : p.y + (p.h || C.smokerH));
@@ -661,21 +681,515 @@
         rect(s.x + dx, s.y + dy, 1, 1, PAL.waterLight);
       }
     }
-    drawDrone(g);
+    if (!opts.photo || opts.drone) drawDrone(g);
     for (const p of g.popups) text(p.text, p.x - 2, p.y, p.bad ? '#ff4040' : '#f8e040'); // 扣分是紅色
+    if (opts.photo) return;
     for (let i = 0; i < C.hp; i++) heart(4 + i * 9, 4, i < g.hp); // H1
     const sc = String(g.score);
     text(sc, W - 4 - sc.length * 4, 4, PAL.text); // S1
-    const aiming = mode === 'play' && (mouseInside || touchFiring);
-    stage.classList.toggle('aiming', aiming);
-    if (aiming) drawCrosshair();
   }
 
+
+  // ---------- 結局報紙（E3～E5） ----------
+  // 報紙標題（換行符號是標題換行的地方）、副標、照片說明。墜毀結局照最後撞到的東西，每一種都有自己的標題。
+  const ENDINGS = {
+    clear: { head: '神秘怪客\n造就無菸街道', sub: '凌晨街頭一片清新，一台無人機迎著朝陽飛去', cap: '本報記者凌晨攝於街頭' },
+    busted: { head: '警察逮捕\n惡作劇慣犯', sub: '路人接連被淋成落湯雞，警方循線破門', cap: '警方破門瞬間' },
+    crash: {
+      heron: { head: '地瓜的新朋友？！', sub: '黑冠麻鷺把墜落的無人機撿回巢裡', cap: '樹上的新成員' },
+      tree: { head: '行道樹\n結出怪果實', sub: '園藝處：這個不是我們種的', cap: '卡在樹上的無人機' },
+      light: { head: '無人機闖紅燈\n當場被攔', sub: '紅綠燈：我只是站在這裡', cap: '掛在燈箱上的無人機' },
+      crane: { head: '吊車吊起\n神秘證物', sub: '工地主任：今天進度多了一台', cap: '吊鉤上的無人機' },
+      sign: { head: '招牌又多一塊？', sub: '老闆：這個可以算廣告費嗎', cap: '卡進招牌的無人機' },
+      sparrow: { head: '麻雀群起\n圍毆無人機', sub: '目擊者：牠們早有預謀', cap: '麻雀們勝利合影' },
+      dove: { head: '咕咕咕！\n斑鳩勝出', sub: '斑鳩發表勝選感言：「咕、固、菇」', cap: '斑鳩站上戰利品' },
+      coo: { head: '被一句「咕」\n擊落', sub: '史上最有殺傷力的鳥叫聲', cap: '事發現場' },
+      bat: { head: '夜空黑影相撞', sub: '蝙蝠：我有雷達，它沒有', cap: '夜間墜落現場' },
+      ring: { head: '阿伯一口煙圈\n套走無人機', sub: '阿伯：這招我練了三十年', cap: '阿伯與他的戰利品' },
+    },
+  };
+  const CRASH_OTHER = { head: '無人機墜落街頭', sub: '原因還在調查中', cap: '事發現場' };
+  function endingText(ending) {
+    if (!ending || ending.kind === 'crash') return ENDINGS.crash[ending && ending.cause] || CRASH_OTHER;
+    return ENDINGS[ending.kind];
+  }
+
+  // 照片：先在遊戲畫面上擺好一個場景畫出來，再裁一塊（可以放大 2 倍）貼到照片上
+  const PHOTO_W = 104;
+  const PHOTO_H = 78;
+  function photoScene(g, extra = {}) {
+    const s = G.createGame(1);
+    s.time = g.time;
+    s.scrollX = g.scrollX;
+    s.mode = 'photo';
+    return Object.assign(s, extra);
+  }
+  function snap(pctx, s, cx, cy, zoom, after, theme) {
+    renderGame(s, { photo: true, theme });
+    if (after) after();
+    const w = PHOTO_W / zoom;
+    const h = PHOTO_H / zoom;
+    pctx.imageSmoothingEnabled = false;
+    pctx.drawImage(canvas, Math.round(cx - w / 2), Math.round(cy - h / 2), w, h, 0, 0, PHOTO_W, PHOTO_H);
+  }
+  function smokePuffs(x, y) {
+    for (const [dx, dy, n] of [[0, 0, 4], [3, -4, 3], [-1, -8, 3]]) {
+      rect(x + dx - 1, y + dy - 1, n + 2, n + 2, PAL.smokeEdge);
+      rect(x + dx, y + dy, n, n, '#9a9ca4');
+    }
+  }
+  function broken(x, y, flipY) {
+    if (flipY) {
+      ctx.save();
+      ctx.translate(0, Math.round(y) * 2 + 8);
+      ctx.scale(1, -1);
+    }
+    S.drawSprite(ctx, S.BROKEN_DRONE, x, y, { outline: true, light: 1 });
+    if (flipY) ctx.restore();
+    rect(x + 11, y + 1, 1, 1, '#fff070'); // 火花
+    rect(x + 13, y - 1, 1, 1, '#fff070');
+  }
+  const person = (look, x, lane, extra = {}) => ({ kind: 'smoker', x, y: G.LANES[lane] - C.smokerH, h: C.smokerH, lane, move: 'stand', look, walk: 0, face: 0, state: 'smoking', age: 1, ...extra });
+
+  function drawPhoto(pctx, g) {
+    const e = g.ending || { kind: 'crash' };
+    pctx.clearRect(0, 0, PHOTO_W, PHOTO_H);
+    if (e.kind === 'clear') return photoClear(pctx, g);
+    if (e.kind === 'busted') return photoBusted(pctx);
+    const GY = G.GROUND_Y;
+    const cause = e.cause;
+    if (cause === 'heron' || cause === 'tree') {
+      const t = { ...G.makeObstacle('tree', () => (cause === 'heron' ? 0.1 : 0.5)), x: 120, age: 0 };
+      if (cause === 'tree') t.heron = false;
+      const s = photoScene(g, { obstacles: [t] });
+      return snap(pctx, s, cause === 'heron' ? 132 : 120, t.top + (cause === 'heron' ? 0 : 8), 2, () => {
+        if (cause === 'heron') {
+          // 黑冠麻鷺旁邊的巢（樹枝堆）裡躺著壞掉的無人機
+          broken(131, t.top - 8);
+          for (let i = 0; i < 20; i++) rect(128 + i, t.top - 3 + (i % 3 === 0 ? 1 : 0), 1, 4, i % 2 ? '#7c5030' : '#5a3a24');
+          rect(127, t.top - 3, 22, 1, '#a87048');
+          rect(129, t.top + 1, 18, 1, '#5a3a24');
+        } else {
+          broken(113, t.top + 3);
+          for (const [dx, dy] of [[1, 2], [5, 0], [9, 3], [12, 1], [3, 6], [10, 7]]) rect(113 + dx, t.top + 3 + dy, 2, 2, '#2c8040'); // 葉子蓋住一些
+          smokePuffs(118, t.top - 4);
+        }
+      });
+    }
+    if (cause === 'light') {
+      const o = { ...G.makeObstacle('light', () => 0.5), x: 120, age: 0 };
+      const box = G.obstacleRects(o)[0];
+      return snap(pctx, photoScene(g, { obstacles: [o] }), box.x + box.w / 2, box.y + 8, 2, () => {
+        broken(box.x - 4, box.y + box.h - 3);
+        smokePuffs(box.x + 2, box.y - 4);
+      });
+    }
+    if (cause === 'crane') {
+      const o = { ...G.makeObstacle('crane', () => 0.5), x: 120, age: 0 };
+      const hook = G.obstacleRects(o)[1];
+      return snap(pctx, photoScene(g, { obstacles: [o] }), hook.x + hook.w / 2, hook.y + 8, 2, () => {
+        broken(hook.x + hook.w / 2 - 7, hook.y + hook.h - 1);
+        smokePuffs(hook.x + 6, hook.y);
+      });
+    }
+    if (cause === 'sign') {
+      const o = { ...G.makeObstacle('sign', () => 0.5), x: 120, age: 0 };
+      const rs = G.obstacleRects(o);
+      const r = rs[0]; // 最下面那塊招牌
+      return snap(pctx, photoScene(g, { obstacles: [o] }), r.x + r.w / 2, r.y + r.h / 2, 2, () => {
+        broken(r.x + r.w / 2 - 7, r.y + r.h / 2 - 4);
+        smokePuffs(r.x + r.w / 2 - 2, r.y + r.h / 2 - 10);
+      });
+    }
+    if (cause === 'ring') {
+      const s = photoScene(g, { smokers: [person(2, 132, 1)] });
+      return snap(pctx, s, 122, GY - 12, 2, () => {
+        broken(108, GY - 9, true);
+        // 一個放大的煙圈套在無人機上
+        ctx.save();
+        ctx.translate(106, GY - 13);
+        ctx.scale(2.25, 2.25);
+        S.drawSprite(ctx, S.RING, 0, 0, { outline: 'outer', light: 1 });
+        ctx.restore();
+      });
+    }
+    // 鳥：無人機翻倒在人行道上
+    return snap(pctx, photoScene(g), 118, GY - 14, 2, () => {
+      broken(108, GY - 9, true);
+      smokePuffs(112, GY - 16);
+      if (cause === 'sparrow') {
+        S.drawSprite(ctx, S.BIRDS.sparrow.frames[0], 111, GY - 15, { outline: true, light: 1 });
+        S.drawSprite(ctx, S.BIRDS.sparrow.frames[0], 100, GY - 7, { outline: true, light: 1 });
+        S.drawSprite(ctx, S.BIRDS.sparrow.frames[0], 125, GY - 7, { outline: true, light: 1, flip: true });
+      } else if (cause === 'dove') {
+        S.drawSprite(ctx, S.BIRDS.dove.frames[0], 109, GY - 16, { outline: true, light: 1 });
+        S.drawCoo(ctx, 100, GY - 37, 1, '咕固菇');
+      } else if (cause === 'coo') {
+        S.drawCoo(ctx, 96, GY - 32, 1, '咕');
+        S.drawSprite(ctx, S.BIRDS.dove.frames[1], 124, GY - 31, { outline: true, light: 1 });
+      } else if (cause === 'bat') {
+        S.drawSprite(ctx, S.BAT[0], 124, GY - 30, { outline: true, light: 1 });
+      }
+    });
+  }
+
+  // 通關：凌晨的街道，太陽剛升起，一台背光的無人機朝朝陽飛去
+  function photoClear(pctx, g) {
+    const dawn = { ...S.mixTheme('night', 'day', 0.55), sky: ['#3c3c7c', '#d8808c', '#f8c890'], stars: 0, glow: 0 };
+    snap(pctx, photoScene(g, { time: 0 }), 150, 46, 1, null, dawn);
+    // 太陽和光芒
+    pctx.fillStyle = 'rgba(255, 230, 160, 0.35)';
+    for (let i = 0; i < 6; i++) {
+      pctx.beginPath();
+      pctx.moveTo(78, 24);
+      const a = -Math.PI + 0.25 + i * 0.5;
+      pctx.lineTo(78 + Math.cos(a) * 90, 24 + Math.sin(a) * 90);
+      pctx.lineTo(78 + Math.cos(a + 0.12) * 90, 24 + Math.sin(a + 0.12) * 90);
+      pctx.fill();
+    }
+    pctx.fillStyle = '#fff4c8';
+    pctx.beginPath();
+    pctx.arc(78, 24, 8, 0, Math.PI * 2);
+    pctx.fill();
+    pctx.fillStyle = 'rgba(255, 240, 200, 0.4)';
+    pctx.beginPath();
+    pctx.arc(78, 24, 12, 0, Math.PI * 2);
+    pctx.fill();
+    // 背光的無人機：剪影加一圈亮邊
+    S.drawSprite(pctx, S.DRONE[0], 44, 26, { outline: true, light: 0.18 });
+    pctx.fillStyle = '#ffe8a8';
+    pctx.fillRect(48, 28, 9, 1);
+  }
+
+  // 被抓：警察破門而入，玩家在電腦前嚇得轉過頭
+  function photoBusted(pctx) {
+    const r = (x, y, w, h, c) => {
+      pctx.fillStyle = c;
+      pctx.fillRect(x, y, w, h);
+    };
+    r(0, 0, PHOTO_W, 58, '#b8a888'); // 牆
+    r(0, 58, PHOTO_W, 20, '#7a5a40'); // 地板
+    for (let x = 0; x < PHOTO_W; x += 13) r(x, 58, 1, 20, '#6a4c36');
+    r(62, 8, 24, 18, '#1a2448'); // 窗外是晚上
+    r(62, 8, 24, 1, '#5a4a38');
+    r(73, 8, 1, 18, '#5a4a38');
+    r(78, 11, 3, 3, '#f8f0c0'); // 月亮
+    r(40, 10, 12, 16, '#d84838'); // 牆上的海報
+    r(42, 13, 8, 2, '#f8f0e0');
+    r(42, 17, 6, 1, '#f8f0e0');
+    // 門框和被撞開的門
+    r(2, 6, 28, 52, '#2a1c14');
+    r(5, 9, 22, 49, '#f8e8b0'); // 門外的光
+    pctx.fillStyle = 'rgba(248, 232, 176, 0.35)';
+    pctx.beginPath();
+    pctx.moveTo(27, 9);
+    pctx.lineTo(60, 78);
+    pctx.lineTo(5, 78);
+    pctx.lineTo(5, 58);
+    pctx.fill();
+    r(26, 14, 6, 44, '#8a5a30'); // 撞開的門板（斜開）
+    r(27, 15, 4, 42, '#a8743c');
+    r(29, 34, 2, 2, '#e8c040');
+    for (const [x, y] of [[32, 60], [36, 64], [24, 66], [40, 62]]) r(x, y, 3, 1, '#a8743c'); // 木屑
+    S.drawSprite(pctx, S.POLICE, 8, 38, { outline: true, light: 1, flip: true });
+    S.drawSprite(pctx, S.POLICE, 18, 40, { outline: true, light: 1, flip: true });
+    // 桌子、螢幕、椅子和玩家
+    r(64, 44, 36, 3, '#5a3a24');
+    r(66, 47, 2, 11, '#5a3a24');
+    r(96, 47, 2, 11, '#5a3a24');
+    r(80, 30, 16, 12, '#202028');
+    r(81, 31, 14, 10, '#78c8f0');
+    S.drawSprite(pctx, S.DRONE[0], 81, 33, { light: 1 });
+    r(87, 42, 2, 2, '#202028');
+    r(66, 50, 12, 3, '#303040'); // 椅子
+    r(70, 53, 2, 5, '#303040');
+    S.drawSprite(pctx, S.GAMER, 66, 37, { outline: true, light: 1 });
+    r(64, 28, 2, 6, '#e83030'); // 驚嘆號
+    r(64, 35, 2, 2, '#e83030');
+    r(77, 39, 1, 2, '#9ce8ff'); // 冷汗
+  }
+
+  // 報紙上的日期：今天
+  function paperDate() {
+    const d = new Date();
+    return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 星期${'日一二三四五六'[d.getDay()]}`;
+  }
+  const $ = (sel) => document.querySelector(sel);
+  function showPaper(g) {
+    const t = endingText(g.ending);
+    const set = (sel, v) => {
+      const el = $(sel);
+      if (el) el.textContent = v;
+    };
+    set('[data-date]', paperDate());
+    set('[data-headline]', t.head);
+    set('[data-sub]', t.sub);
+    set('[data-caption]', t.cap);
+    set('[data-score]', g.score);
+    set('[data-hits]', `${g.stats.hit}／${g.stats.seen}`);
+    set('[data-oops]', g.stats.oops);
+    const bonus = $('[data-bonus]');
+    if (bonus) {
+      bonus.hidden = !g.bonus;
+      bonus.textContent = g.bonus ? `平安歸來 +${g.bonus}（剩 ${g.bonus / C.hpBonus} 格血 ×${C.hpBonus}）` : '';
+    }
+    const pc = document.getElementById('photo');
+    if (pc && pc.getContext) {
+      drawPhoto(pc.getContext('2d'), g);
+      draw(); // 照片是借遊戲畫面畫的，畫完把遊戲畫面畫回來
+    }
+    const paper = document.getElementById('paper');
+    if (paper) {
+      paper.classList.remove('fly');
+      void paper.offsetWidth; // 重新播放飛進來的動畫
+      paper.classList.add('fly');
+    }
+    sfx('paper', 0.45);
+  }
+
+  // ---------- 音效（B）：用程式產生的古早味電子音，沒有版權問題 ----------
+  const MUTE_KEY = 'smoke-patrol-mute';
+  let muted = false;
+  try {
+    muted = localStorage.getItem(MUTE_KEY) === '1';
+  } catch (e) {
+    /* 讀不到就當沒靜音 */
+  }
+  let actx = null;
+  function audio() {
+    if (muted) return null;
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return null;
+    if (!actx) actx = new A();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  // 一個音：頻率、長度（秒）、波形、音量、滑音（結束時的頻率）、延遲
+  function tone(a, t0, freq, dur, type = 'square', vol = 0.06, to = freq) {
+    const o = a.createOscillator();
+    const v = a.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + dur);
+    v.gain.setValueAtTime(vol, t0);
+    v.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(v).connect(a.destination);
+    o.start(t0);
+    o.stop(t0 + dur + 0.02);
+  }
+  function noise(a, t0, dur, vol, freq) {
+    const buf = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    const f = a.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = freq;
+    const v = a.createGain();
+    v.gain.setValueAtTime(vol, t0);
+    v.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f).connect(v).connect(a.destination);
+    src.start(t0);
+  }
+  const SOUNDS = {
+    shoot: (a, t) => noise(a, t, 0.05, 0.03, 3000), // 噴水：很小聲的「噓」
+    hit: (a, t) => { tone(a, t, 988, 0.07); tone(a, t + 0.07, 1319, 0.12); }, // 噴中：叮咚
+    oops: (a, t) => { tone(a, t, 330, 0.12, 'sawtooth', 0.05, 220); tone(a, t + 0.12, 220, 0.2, 'sawtooth', 0.05, 150); }, // 噴錯：噗噗
+    pop: (a, t) => noise(a, t, 0.12, 0.08, 1200), // 煙圈散掉
+    hurt: (a, t) => { noise(a, t, 0.18, 0.2, 700); tone(a, t, 180, 0.18, 'square', 0.06, 80); }, // 撞到
+    crash: (a, t) => { tone(a, t, 700, 0.9, 'triangle', 0.08, 60); noise(a, t + 0.85, 0.4, 0.25, 500); }, // 墜落：咻～碰
+    clear: (a, t) => [523, 659, 784, 1047].forEach((f, i) => tone(a, t + i * 0.13, f, i === 3 ? 0.4 : 0.12, 'square', 0.06)), // 通關：小號角
+    busted: (a, t) => { for (let i = 0; i < 4; i++) tone(a, t + i * 0.25, i % 2 ? 660 : 880, 0.24, 'square', 0.05); }, // 警笛
+    paper: (a, t) => noise(a, t, 0.12, 0.3, 2500), // 報紙貼上來：啪
+  };
+  function sfx(name, delay = 0) {
+    const a = audio();
+    if (!a) return;
+    try {
+      SOUNDS[name](a, a.currentTime + delay);
+    } catch (e) {
+      /* 音效出錯不影響遊戲 */
+    }
+  }
+  const muteBtn = document.getElementById('muteBtn');
+  function showMute() {
+    if (muteBtn) muteBtn.textContent = muted ? '🔇' : '🔊';
+  }
+  if (muteBtn) {
+    showMute();
+    muteBtn.addEventListener('click', () => {
+      muted = !muted;
+      try {
+        localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
+      } catch (e) {
+        /* 存不進去就算了 */
+      }
+      showMute();
+      if (!muted) sfx('hit');
+    });
+  }
+
+  // ---------- 第一次玩的教學（B）：三張，上面是遊戲截圖，下面是簡單說明 ----------
+  const TUT_KEY = 'smoke-patrol-tutorial';
+  let tutStep = 0;
+  let tutThenPlay = false;
+  function tutSeen() {
+    try {
+      return localStorage.getItem(TUT_KEY) === '1';
+    } catch (e) {
+      return true;
+    }
+  }
+  function label(str, x, y, color = '#ffffff', size = 11) {
+    ctx.font = `${size}px ${'GamePixelTC'}, sans-serif`;
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#203048';
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) ctx.fillText(str, x + dx, y + dy);
+    ctx.fillStyle = color;
+    ctx.fillText(str, x, y);
+  }
+  function ring(x, y, r, color, width = 2) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  function box(r, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 2]);
+    ctx.strokeRect(Math.round(r.x) - 2.5, Math.round(r.y) - 2.5, r.w + 5, r.h + 5);
+    ctx.setLineDash([]);
+  }
+  function stream(s, tx, ty) {
+    const d = s.drone;
+    const ox = d.x + C.droneW / 2;
+    const oy = d.y + C.droneH - 2;
+    const len = Math.hypot(tx - ox, ty - oy);
+    for (let k = 10; k < len; k += STREAM) s.waters.push({ x: ox + ((tx - ox) * k) / len, y: oy + ((ty - oy) * k) / len, vx: ((tx - ox) / len) * C.waterSpeed, vy: ((ty - oy) / len) * C.waterSpeed, ox, oy });
+  }
+  const TUTORIAL = [
+    {
+      title: '操作方式',
+      text: () => (isTouch() ? ['左手：左半邊按住拖，無人機往那邊飛', '右手：右半邊按住往一個方向推，就往那邊噴水'] : ['方向鍵或 WASD：移動', '滑鼠瞄準，按左鍵噴水（按住連射）']),
+      draw() {
+        const s = photoScene({ time: 5, scrollX: 400 }, { mode: 'play' });
+        s.drone = { x: 70, y: 50, vy: 0 };
+        const p = person(0, 150, 1);
+        s.smokers = [p];
+        stream(s, 154, p.y + 8);
+        renderGame(s, { photo: true, drone: true });
+        if (isTouch()) {
+          ring(34, 124, 18, 'rgba(255,255,255,0.8)');
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.fillRect(42, 116, 8, 8);
+          label('移動', 22, 94);
+          ring(206, 124, 18, 'rgba(160,220,255,0.9)');
+          ctx.fillStyle = 'rgba(160,220,255,0.95)';
+          ctx.fillRect(210, 128, 8, 8);
+          label('噴水', 194, 94);
+        } else {
+          for (const [k, x, y] of [['W', 26, 100], ['A', 12, 114], ['S', 26, 114], ['D', 40, 114]]) {
+            ctx.fillStyle = '#f8f0d8';
+            ctx.fillRect(x, y, 12, 12);
+            ctx.fillStyle = '#203048';
+            ctx.fillRect(x, y + 11, 12, 1);
+            label(k, x + 3, y + 1, '#203048', 10);
+          }
+          label('移動', 14, 84);
+          ring(154, p.y + 8, 5, '#ffffff', 1);
+          label('滑鼠瞄準', 166, 92);
+        }
+      },
+    },
+    {
+      title: '噴熄抽菸的人，避開障礙物',
+      text: () => ['噴中抽菸的人 +100 分', '撞到鳥、樹、煙圈等障礙物扣 1 格血，扣完就墜毀'],
+      draw() {
+        const s = photoScene({ time: 20, scrollX: 900 }, { mode: 'play' });
+        s.drone = { x: 30, y: 40, vy: 0 };
+        const tree = { ...G.makeObstacle('tree', () => 0.6), x: 196, age: 0 };
+        const bird = { type: 'sparrow', x: 120, y: 22, age: 0, w: C.sparrow.w, h: C.sparrow.h };
+        const ringO = { type: 'ring', x: 92, y: 78, age: 0 };
+        const p = person(2, 86, 1);
+        s.smokers = [p];
+        s.obstacles = [tree, bird, ringO];
+        s.popups = [{ x: p.x, y: p.y - 12, t: 0.8, text: '+100' }];
+        stream(s, p.x + 4, p.y + 8);
+        renderGame(s, { photo: true, drone: true });
+        for (const o of [tree, bird, ringO]) for (const r of G.obstacleRects(o)) box(r, '#ff4040');
+        label('撞到扣血', 150, 4, '#ff8080');
+      },
+    },
+    {
+      title: '不要噴到無辜路人',
+      text: () => ['沒抽菸的人噴到 -50 分，噴錯 6 個會被警察抓走', '撐到天亮（3 分鐘）就通關！'],
+      draw() {
+        const s = photoScene({ time: 70, scrollX: 1500 }, { mode: 'play' });
+        s.drone = { x: 60, y: 46, vy: 0 };
+        const w = { kind: 'student', x: 120, y: G.LANES[1] - C.smokerH, h: C.smokerH, lane: 1, walk: 0, face: 0, state: 'wet', wetT: 0.4, age: 1, look: 0, sniff: 0 };
+        const w2 = { kind: 'dog', x: 176, y: G.LANES[2] - C.smokerH, h: C.smokerH, lane: 2, walk: -1, face: 0, state: 'ok', age: 1, look: 1, sniff: 0 };
+        s.walkers = [w, w2];
+        s.popups = [{ x: w.x + 12, y: w.y - 4, t: 0.8, text: '-50', bad: true }];
+        stream(s, w.x + 4, w.y + 4);
+        renderGame(s, { photo: true, drone: true });
+        // 禁止符號：紅圈加一條斜線，圈住被噴到的路人
+        const cx = w.x + 4;
+        const cy = w.y + 10;
+        ring(cx, cy, 15, '#ff3030', 3);
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, cy - 10);
+        ctx.lineTo(cx + 10, cy + 10);
+        ctx.stroke();
+        label('不要噴！', cx + 20, cy - 30, '#ff8080');
+      },
+    },
+  ];
+  function openTut(thenPlay) {
+    tutStep = 0;
+    tutThenPlay = thenPlay;
+    setMode('tutorial');
+    showTut();
+  }
+  function showTut() {
+    const step = TUTORIAL[tutStep];
+    const img = document.getElementById('tutImg');
+    if (img && img.getContext) {
+      step.draw();
+      const c = img.getContext('2d');
+      c.imageSmoothingEnabled = false;
+      c.drawImage(canvas, 0, 0);
+    }
+    const set = (sel, v) => {
+      const el = document.querySelector(sel);
+      if (el) el.textContent = v;
+    };
+    set('[data-tut-title]', `${tutStep + 1}／${TUTORIAL.length}　${step.title}`);
+    const lines = step.text();
+    set('[data-tut-1]', lines[0]);
+    set('[data-tut-2]', lines[1]);
+    set('[data-tut-next]', tutStep < TUTORIAL.length - 1 ? '點一下看下一張' : tutThenPlay ? '點一下開始玩' : '點一下回到開始畫面');
+  }
+  function nextTut() {
+    tutStep += 1;
+    if (tutStep < TUTORIAL.length) return showTut();
+    try {
+      localStorage.setItem(TUT_KEY, '1');
+    } catch (e) {
+      /* 存不進去，下次再看一次 */
+    }
+    if (tutThenPlay) startGame();
+    else setMode('title');
+  }
+  const howBtn = document.getElementById('howBtn');
+  if (howBtn) howBtn.addEventListener('click', () => openTut(false));
 
   setMode('title');
   // 字型載入後再開始畫（招牌和斑鳩叫聲要用）；載入失敗也照樣開始
   S.loadFont().then(() => requestAnimationFrame(frame));
 
   // 自動測試用：讀取目前狀態。
-  window.__drone = { get mode() { return mode; }, get game() { return game; }, get best() { return best; } };
+  window.__drone = { get mode() { return mode; }, get game() { return game; }, get best() { return best; }, paper: (ending) => showPaper({ ...game, ending }) };
 })();

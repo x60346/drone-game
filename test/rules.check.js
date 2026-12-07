@@ -404,6 +404,9 @@ test('D2 越後面，抽菸的人和障礙物各自越密（照飛過的距離�
   const birds = [0, 0, 0]; // 鳥照時間出現，所以照每分鐘算
   const dist = [0, 0, 0];
   const bucket = (t) => (t < 60 ? 0 : t >= 180 && t < 240 ? 1 : t >= 300 ? 2 : -1);
+  const clearAt = C.clearAt;
+  C.clearAt = Infinity; // 這裡只看變密的規則，先不要通關（E1）
+  try {
   for (let seed = 1; seed <= 5; seed++) {
     const s = G.createGame(seed);
     s.hp = 1e9;
@@ -420,6 +423,9 @@ test('D2 越後面，抽菸的人和障礙物各自越密（照飛過的距離�
       if (s.nextSmokerAt !== a) count.smokers[k]++;
       if (s.nextObstacleAt !== b) count.obstacles[k]++;
     }
+  }
+  } finally {
+    C.clearAt = clearAt;
   }
   for (const [name, c] of Object.entries(count)) {
     const [early, mid, late] = c.map((n, k) => (n / dist[k]) * 1000);
@@ -1014,4 +1020,92 @@ test('R2 手機搖桿：拖越遠飛越快，最快和鍵盤一樣', () => {
   s.drone = { x: 100, y: 50, vy: 0 };
   G.step(s, { ...idle(), stickX: 3, stickY: 4 });
   assert.ok(Math.abs(Math.hypot(s.drone.x - 100, s.drone.y - 50) - C.droneSpeed * DT) < 1e-9, '拖很遠，最快和鍵盤一樣');
+});
+
+// ---------- 第四階段：遊戲會結束（E） ----------
+test('E1 撐到第 180 秒就通關：剩下的血每格加 300 分，無人機飛走，1.5 秒後結束', () => {
+  const s = quiet();
+  s.hp = 2;
+  s.score = 500;
+  s.time = 179.5; // 180 秒是使用者定的
+  run(s, idle(), 0.4);
+  assert.equal(s.mode, 'play', '還沒到 180 秒');
+  run(s, idle(), 0.2);
+  assert.equal(s.mode, 'clearing');
+  assert.deepEqual(s.ending, { kind: 'clear' });
+  assert.equal(s.bonus, 600, '剩 2 格血 ×300');
+  assert.equal(s.score, 1100);
+  assert.ok(s.events.includes('clear'));
+  const x = s.drone.x;
+  const y = s.drone.y;
+  run(s, idle(), 1);
+  assert.ok(s.drone.x > x && s.drone.y < y, '往右上飛走');
+  assert.equal(s.mode, 'clearing');
+  run(s, idle(), 0.6);
+  assert.equal(s.mode, 'over');
+});
+
+test('E1 通關後撞到東西不扣血、水不算分', () => {
+  const s = quiet();
+  s.time = C.clearAt - 0.01;
+  run(s, idle(), 0.05);
+  assert.equal(s.mode, 'clearing');
+  treeAt(s, s.drone.x + 4, s.drone.y - 4);
+  const p = smokerAt(s, 120);
+  shootAt(s, 124, GROUND_Y - C.smokerH - 10);
+  run(s, idle(), 0.3);
+  assert.equal(s.hp, C.hp);
+  assert.equal(p.state, 'smoking');
+});
+
+test('E2 噴錯 6 個路人：當下被抓，1.5 秒後結束；5 個還不會', () => {
+  const s = quiet();
+  s.score = 1000;
+  const ws = [];
+  for (let i = 0; i < 6; i++) ws.push(walkerAt(s, 'queue', 60 + i * 25));
+  for (let i = 0; i < 5; i++) shootAt(s, ws[i].x + 4, GROUND_Y - C.smokerH - 10);
+  run(s, idle(), 0.2);
+  assert.equal(s.stats.oops, 5);
+  assert.equal(s.mode, 'play', '5 個還不會被抓');
+  shootAt(s, ws[5].x + 4, GROUND_Y - C.smokerH - 10);
+  run(s, idle(), 0.2);
+  assert.equal(s.stats.oops, 6);
+  assert.equal(s.mode, 'busted');
+  assert.deepEqual(s.ending, { kind: 'busted' });
+  assert.ok(s.events.includes('busted'));
+  run(s, idle(), 1.4);
+  assert.equal(s.mode, 'over');
+});
+
+test('E3 墜毀結局記下最後撞到的東西（樹頂的黑冠麻鷺和樹分開算）', () => {
+  const crashInto = (o, at) => {
+    const s = quiet();
+    s.hp = 1;
+    s.drone = { x: at.x, y: at.y, vy: 0 };
+    s.obstacles.push(o);
+    run(s, idle(), 0.05);
+    return s;
+  };
+  const tree = { ...G.makeObstacle('tree', () => 0.5), x: 100, age: 0 };
+  const s1 = crashInto(tree, { x: 96, y: tree.top + 4 });
+  assert.deepEqual(s1.ending, { kind: 'crash', cause: 'tree' });
+  const heronTree = { ...G.makeObstacle('tree', () => 0.1), x: 100, age: 0 };
+  assert.ok(heronTree.heron, '這棵樹上有黑冠麻鷺');
+  const top = G.obstacleRects(heronTree).find((r, i) => heronTree.parts[i].heron);
+  const s2 = crashInto(heronTree, { x: top.x - 4, y: top.y - 2 });
+  assert.deepEqual(s2.ending, { kind: 'crash', cause: 'heron' });
+  const ring = { type: 'ring', x: 100, y: 60, age: 0 };
+  const s3 = crashInto(ring, { x: 96, y: 58 });
+  assert.deepEqual(s3.ending, { kind: 'crash', cause: 'ring' });
+});
+
+test('E4 記下出現過幾個抽菸的人（進到畫面才算）、噴中幾個', () => {
+  const s = quiet();
+  const p = smokerAt(s, 120);
+  smokerAt(s, W + 30); // 還在畫面外
+  run(s, idle(), 0.05);
+  assert.equal(s.stats.seen, 1);
+  shootAt(s, p.x + 4, GROUND_Y - C.smokerH - 10);
+  run(s, idle(), 0.3);
+  assert.equal(s.stats.hit, 1);
 });

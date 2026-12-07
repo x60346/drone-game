@@ -956,10 +956,62 @@
     ctx.globalAlpha = 1;
   }
 
+  // ---------- 報紙照片用（E） ----------
+  // 撞壞的無人機：右邊螺旋槳斷掉歪一邊，機身有裂痕
+  const BROKEN_DRONE = sprite([
+    'GGGG..........',
+    '...K.......G..',
+    '..kkkkkkkkk.G.',
+    '.kwwwwkwwwwwk.',
+    'kwwBwwwkwwrwwk',
+    '.kwwwwwwkwwwk.',
+    '..kkkKkkKkkk..',
+    '.....kbbk.....',
+  ]);
+  // 警察（面向左，和路人一樣 10×20）：深藍帽子、淺藍制服、手往前指
+  const POLICE = sprite([
+    '...nnnn...',
+    '..nnynnn..',
+    '.kkkkkkk..',
+    '..ssssss..',
+    '..sesess..',
+    '..ssssss..',
+    '...ssss...',
+    '..BBBBBB..',
+    '.BBByBBBB.',
+    'ssBBBBBBB.',
+    '...BBBBBs.',
+    '...BBBBBs.',
+    '..kkkkkk..',
+    '..nnnnnn..',
+    '..nn..nn..',
+    '..nn..nn..',
+    '..nn..nn..',
+    '..nn..nn..',
+    '..nn..nn..',
+    '.kkk.kkk..',
+  ]);
+  // 玩家：坐在電腦前，嚇到轉過頭（面向左），手上拿著遙控器
+  const GAMER = sprite([
+    '.k..k.k...',
+    '..kkkkkk..',
+    '.kkkkkkkk.',
+    '..kwswsk..',
+    '..ssssss..',
+    '...srrs...',
+    '...srrs...',
+    '....ss....',
+    '..oooooo..',
+    '.ooooooo..',
+    'KKsooooo..',
+    'KK.ooooo..',
+    '...oooooo.',
+  ]);
+
   const api = {
     THEMES, COLORS, DRONE, PEOPLE, BIRDS, WALKER, STOPPER, ANGRY, SIGN_TEXTS, SIGN_STYLES,
     drawSprite, person, passerby, squatter, DOG, CHESS_TABLE, BUS_STOP, RING, BAT, mixTheme, setAmbient, loadFont, drawVerticalText, signSize, drawSignBoard,
-    drawStreet, drawSignal, drawTree, drawCrane, drawSignBuilding, drawSignColumn, drawCoo, drawScooter, drawMailbox, draw101, shade,
+    drawStreet, drawSignal, drawTree, drawCrane, drawSignBuilding, drawSignColumn, drawCoo, drawScooter, drawMailbox, draw101, shade, BROKEN_DRONE, POLICE, GAMER,
   };
   root.Sprites = api;
 })(this);

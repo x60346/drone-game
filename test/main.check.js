@@ -20,7 +20,9 @@ function listeners() {
 }
 
 // 開一個「分頁」。storage 可以讓兩個分頁共用，模擬同一個瀏覽器。
-function boot(storage = new Map()) {
+// fresh：第一次玩（還沒看過教學）。其他測試預設已經看過教學。
+function boot(storage = new Map(), fresh = false) {
+  if (!fresh && !storage.has('smoke-patrol-tutorial')) storage.set('smoke-patrol-tutorial', '1');
   let now = 1000;
   let rafCb = null;
   const noop = () => {};
@@ -30,20 +32,21 @@ function boot(storage = new Map()) {
     return { set, add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c), toggle: (c, on) => (on ?? !set.has(c)) ? set.add(c) : set.delete(c) };
   };
   const el = (extra = {}) => ({ hidden: false, textContent: '', style: { setProperty: noop }, classList: classes(), ...listeners(), ...extra });
-  const screens = { title: el(), paused: el(), over: el() };
+  const screens = { title: el(), paused: el(), over: el(), tutorial: el() };
   const bests = [el(), el()];
   const score = el();
   const isNew = el();
+  const others = {}; // 報紙、教學上的其他文字
   const canvas = el({ getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 720, height: 480 }) });
   const stage = el();
-  const extras = { stick: el(), knob: el(), aimStick: el(), aimKnob: el(), pauseBtn: el() };
+  const extras = { stick: el(), knob: el(), aimStick: el(), aimKnob: el(), pauseBtn: el(), howBtn: el(), muteBtn: el() };
   const doc = {
     hidden: false,
     ...listeners(),
     documentElement: { classList: classes() },
     getElementById: (id) => ({ stage, game: canvas, ...screens, ...extras })[id],
     querySelectorAll: () => bests,
-    querySelector: (sel) => (sel === '[data-score]' ? score : isNew),
+    querySelector: (sel) => (sel === '[data-score]' ? score : sel === '[data-new]' ? isNew : (others[sel] = others[sel] || el())),
   };
   const Sprites = new Proxy({ THEMES: { day: {} }, mixTheme: () => ({}), loadFont: () => Promise.resolve(true) }, { get: (t, k) => (k in t ? t[k] : noop) });
   const win = {
@@ -75,6 +78,7 @@ function boot(storage = new Map()) {
     extras,
     bests,
     isNew,
+    others,
     get api() {
       return win.__drone;
     },
@@ -392,4 +396,94 @@ test('R3 很快點一下（按下和放開都在兩次更新之間）也會射�
   t.touch('touchend', 2, 600, 60);
   t.frame(17);
   assert.equal(g.waters.length, 1);
+});
+
+// ---------- 教學（B）和報紙結算（E） ----------
+test('B1 第一次開始先看三張教學，看完才開始玩；看過之後直接開始', async () => {
+  const storage = new Map();
+  const t = boot(storage, true);
+  await new Promise((r) => setImmediate(r));
+  t.frame(16);
+  t.key('keydown', 'Space');
+  assert.equal(t.api.mode, 'tutorial');
+  assert.equal(t.others['[data-tut-title]'].textContent, '1／3　操作方式');
+  t.key('keydown', 'Space');
+  t.touch('touchstart', 5, 400, 200); // 手機點一下也可以翻頁
+  t.touch('touchend', 5, 400, 200);
+  assert.equal(t.api.mode, 'tutorial');
+  assert.equal(t.others['[data-tut-next]'].textContent, '點一下開始玩');
+  t.key('keydown', 'Space');
+  assert.equal(t.api.mode, 'play');
+  assert.equal(storage.get('smoke-patrol-tutorial'), '1');
+  const t2 = boot(storage, true);
+  await new Promise((r) => setImmediate(r));
+  t2.frame(16);
+  t2.key('keydown', 'Space');
+  assert.equal(t2.api.mode, 'play', '看過就直接開始');
+});
+
+test('B1 開始畫面的「怎麼玩」可以再看一次教學，看完回到開始畫面', async () => {
+  const t = boot();
+  await new Promise((r) => setImmediate(r));
+  t.frame(16);
+  t.extras.howBtn.emit('click');
+  assert.equal(t.api.mode, 'tutorial');
+  for (let i = 0; i < 3; i++) t.key('keydown', 'Space');
+  assert.equal(t.api.mode, 'title');
+});
+
+async function endGame(t, setup) {
+  const g = t.api.game;
+  setup(g);
+  for (let i = 0; i < 400 && t.api.mode !== 'over'; i++) t.frame(17);
+  assert.equal(t.api.mode, 'over');
+  return g;
+}
+
+test('E5 撞樹墜毀：報紙標題照撞到的東西，寫出分數、成功懲戒／總數、誤傷數', async () => {
+  const storage = new Map();
+  const t = await started(storage);
+  const g = await endGame(t, (g) => {
+    g.score = 300;
+    g.stats = { seen: 5, hit: 3, oops: 1 };
+    g.hp = 1;
+    g.obstacles.push({ ...G.makeObstacle('tree', () => 0.5), x: g.drone.x + 7, age: 0 });
+    g.drone.y = 80;
+  });
+  assert.deepEqual(g.ending, { kind: 'crash', cause: 'tree' });
+  assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '行道樹結出怪果實');
+  assert.equal((t.others['[data-hits]'] || {}).textContent, '3／5');
+  assert.equal(t.others['[data-oops]'].textContent, 1);
+  assert.equal(t.isNew.hidden, false, '新高分');
+  assert.equal(t.others['[data-bonus]'].hidden, true, '墜毀沒有剩血加分');
+});
+
+test('E5 通關：報紙寫通關標題，剩下的血加多少分、為什麼加；破紀錄會存起來', async () => {
+  const storage = new Map();
+  const t = await started(storage);
+  await endGame(t, (g) => {
+    g.time = G.C.clearAt - 0.1;
+    g.hp = 3;
+    g.score = 100;
+  });
+  assert.equal(storage.get('smoke-patrol-best'), '1000', '100 + 剩 3 格血 ×300');
+  assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '神秘怪客造就無菸街道');
+  assert.equal(t.others['[data-bonus]'].hidden, false);
+  assert.ok(t.others['[data-bonus]'].textContent.includes('+900'), t.others['[data-bonus]'].textContent);
+  assert.ok(t.others['[data-bonus]'].textContent.includes('剩 3 格血'), t.others['[data-bonus]'].textContent);
+});
+
+test('E5 被抓：報紙寫被抓的標題；報紙飛進來之前點了不會馬上重來', async () => {
+  const t = await started();
+  await endGame(t, (g) => {
+    g.mode = 'busted';
+    g.ending = { kind: 'busted' };
+  });
+  assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '警察逮捕惡作劇慣犯');
+  t.wait(500);
+  t.key('keydown', 'Space');
+  assert.equal(t.api.mode, 'over', '還在看報紙');
+  t.wait(800);
+  t.key('keydown', 'Space');
+  assert.equal(t.api.mode, 'play');
 });
