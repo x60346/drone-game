@@ -127,6 +127,14 @@ const ALL_MUTANTS = [
   ['E5 通關、被抓也存最高分', 'main', 'if (ev === \'crash\' || ev === \'clear\' || ev === \'busted\') {', 'if (ev === \'crash\') {'],
   ['E5 報紙拍下去後才能再玩', 'main', 'performance.now() - overShownAt > PAPER_LOCK', 'performance.now() - overShownAt > 0'],
   ['H2 最後一撞往上彈', 'core', 'd.vy = -C.crashKick;', 'd.vy = 0;'],
+  ['A1 連擊倍率', 'core', 'const pts = C.hitScore * comboMul(s);', 'const pts = C.hitScore;'],
+  ['A1 太久沒噴中會斷', 'core', 'if (s.combo.timer === 0) breakCombo(s);', 'if (false) breakCombo(s);'],
+  ['A1 噴錯人歸零', 'core', 'breakCombo(s); // A1：噴錯人', '// A1：噴錯人'],
+  ['A1 撞到東西歸零', 'core', 'breakCombo(s); // A1：撞到東西', '// A1：撞到東西'],
+  ['A1 最多 ×5', 'core', 'return Math.min(C.comboMax, Math.max(1, s.combo.count));', 'return Math.max(1, s.combo.count);'],
+  ['B 報紙寫版面', 'main', "set('[data-page]', page.label);", ''],
+  ['B 報紙寫還差幾分', 'main', 'goal.hidden = !page.next;', 'goal.hidden = true;'],
+  ['B 報紙寫最高連擊', 'main', "set('[data-combo]', g.stats.maxCombo || 0);", ''],
   ['E2 被抓動畫播完才結束', 'core', "if (s.overTimer >= (s.mode === 'busted' ? C.bustScene : 1.5)) {", 'if (s.overTimer >= 1.5) {'],
 ];
 const only = process.argv[2];
