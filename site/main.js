@@ -9,7 +9,7 @@
   const SCORINGS = {
     flat: '每個 100 分',
     combo: '連擊倍率',
-    pct: '百分比：淨化率×完成度',
+    smog: '空氣汙染條',
     fixed: '百分比：固定關卡',
   };
   const settings = { scoring: 'flat', pages: true };
@@ -19,7 +19,7 @@
     /* 讀不到就用預設 */
   }
   if (!SCORINGS[settings.scoring]) settings.scoring = 'flat';
-  const isPct = () => settings.scoring === 'pct' || settings.scoring === 'fixed';
+  const isPct = () => settings.scoring === 'smog' || settings.scoring === 'fixed';
   // 每種計分方式各自記最高分；「每個 100 分」和基本版共用原本的紀錄
   const bestKey = () => (settings.scoring === 'flat' ? 'smoke-patrol-best' : 'smoke-patrol-best-' + settings.scoring);
   // 這局的成績：百分比模式是 0～100 的百分比，其他是分數
@@ -760,10 +760,13 @@
     if (!opts.photo || opts.drone) drawDrone(g);
     for (const p of g.popups) text(p.text, p.x - 2, p.y, p.bad ? '#ff4040' : '#f8e040'); // 扣分是紅色
     if (opts.photo) return;
+    if (g.scoring === 'smog') drawSmog(g);
     for (let i = 0; i < C.hp; i++) heart(4 + i * 9, 4, i < g.hp); // H1
     drawOops(g);
-    const sc = isPct() ? (G.percent(g) || 0) + '%' : String(g.score);
-    text(sc, W - 4 - sc.length * 4, 4, PAL.text); // S1（百分比模式顯示目前的百分比）
+    if (g.scoring !== 'smog') {
+      const sc = isPct() ? (G.percent(g) || 0) + '%' : String(g.score);
+      text(sc, W - 4 - sc.length * 4, 4, PAL.text); // S1（百分比模式顯示目前的百分比）
+    }
     drawCombo(g);
   }
 
@@ -853,6 +856,27 @@
     if (g.combo.count > mul) text(String(g.combo.count), W - 4 - bw - 2 - String(g.combo.count).length * 4, 12 + 6 * k - 2, PAL.text); // 超過 5 連還是記著幾連
   }
 
+  // 汙染條（測試中的計分方式）：整個畫面蒙上一層灰黃的霧，上方中間一條汙染程度
+  const SMOG_ICON = ['00110', '01111', '11111', '01110']; // 一朵煙
+  function drawSmog(g) {
+    const k = g.smog / 100;
+    if (k > 0) {
+      ctx.fillStyle = `rgba(120, 104, 72, ${(k * 0.45).toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    const bw = 60;
+    const bx = Math.round((W - bw) / 2) + 4; // 上方中間（右上角有音效按鈕）
+    const by = 5;
+    SMOG_ICON.forEach((row, j) => {
+      for (let i = 0; i < 5; i++) if (row[i] === '1') rect(bx - 8 + i, by + j, 1, 1, '#d8d0c0');
+    });
+    rect(bx - 1, by - 1, bw + 2, 6, '#202030');
+    rect(bx, by, bw, 4, '#5a8a5a'); // 空的部分：乾淨的綠
+    const fill = Math.round(bw * k);
+    const col = k < 0.34 ? '#c8b070' : k < 0.67 ? '#a07840' : '#704830';
+    if (fill > 0) rect(bx, by, fill, 4, col);
+    if (fill > 0) rect(bx, by, fill, 1, 'rgba(255, 255, 255, 0.25)');
+  }
   // 誤傷路人：血量下面一排 6 個小人，噴錯一個就變紅（E2）；剩 2 個以內一直閃（12-08：不另外跳文字提示）
   const OOPS_ICON = ['01110', '01110', '00100', '11111', '00100', '01010', '01010'];
   function drawOops(g) {
@@ -1246,6 +1270,7 @@
     set('[data-sub]', t.sub);
     set('[data-caption]', t.cap);
     set('[data-score]', fmt(result(g)));
+    set('[data-score-label]', g.scoring === 'smog' ? '空氣品質' : g.scoring === 'fixed' ? '淨化率' : '分數');
     set('[data-hits]', `${g.stats.hit}／${g.scoring === 'fixed' ? Math.max(g.total, g.stats.seen) : g.stats.seen}`); // 固定關卡：分母是這一關全部的人
     set('[data-oops]', g.stats.oops);
     set('[data-combo]', g.stats.maxCombo || 0);

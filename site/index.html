@@ -204,7 +204,7 @@
       <div class="set-title">計分方式</div>
       <label><input type="radio" name="scoring" value="flat"> 每個 100 分（原本的）</label>
       <label><input type="radio" name="scoring" value="combo"> 連擊倍率：連續噴中 ×2～×5</label>
-      <label><input type="radio" name="scoring" value="pct"> 百分比：淨化率 × 完成度</label>
+      <label><input type="radio" name="scoring" value="smog"> 空氣汙染條：漏掉的人越多，空氣越髒</label>
       <label><input type="radio" name="scoring" value="fixed"> 百分比：固定關卡（每局同一批人）</label>
       <div class="set-title">報紙</div>
       <label><input type="checkbox" name="pages"> 依成績分版面（地方版～號外）</label>
@@ -227,7 +227,7 @@
           <h3 data-headline></h3>
           <p class="sub" data-sub></p>
           <dl class="stats">
-            <dt>分數</dt><dd><span data-score>0</span><em class="new" data-new hidden>新高分！</em></dd>
+            <dt data-score-label>分數</dt><dd><span data-score>0</span><em class="new" data-new hidden>新高分！</em></dd>
             <dt>最高分</dt><dd data-best>0</dd>
             <dt>成功懲戒</dt><dd><span data-hits>0／0</span> 人</dd>
             <dt>誤傷路人</dt><dd><span data-oops>0</span> 人</dd>

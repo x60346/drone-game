@@ -35,7 +35,9 @@
     hitScore: 100, // T2
     comboWindow: 3, // A1：上一個噴中後幾秒內再噴中，連擊才接得上
     comboMax: 5, // A1：倍率最高 ×5
-    pctPenalty: 5, // 百分比計分：誤傷一個扣幾 %
+    // 汙染條計分（'smog'）：抽菸的人進畫面 grace 秒後開始冒煙，每秒讓汙染 +rise，每個人最多 +cap（噴熄就停）
+    // 整關約 110 人，全部沒噴大約剛好 100。墜毀或被抓：沒人巡邏的剩下時間，汙染照比例往 100 漲（fill 秒內漲完）
+    smog: { grace: 1, rise: 1, cap: 1, fill: 1.2 },
     weaveAmp: 8, // S 型走的人在三排之間來回
     // 鳥：麻雀小、快、三隻一群；珠頸斑鳩大、慢、會叫「咕、固、菇」（對話框）
     sparrow: { w: 8, h: 6, extra: 55, wave: 3, waveSpeed: 6 },
@@ -118,15 +120,41 @@
     if (s.scoring !== 'combo') return 1;
     return Math.min(C.comboMax, Math.max(1, s.combo.count));
   }
-  // 百分比計分（'pct'、'fixed'）：0～100 的整數。誤傷每個扣 C.pctPenalty。
-  // 'pct'：噴熄 ÷ 出現過的抽菸的人 × 撐了幾秒 ÷ 180（很早墜毀分數自然低）
-  // 'fixed'：每局出現同一批人，噴熄 ÷ 這一關全部的抽菸的人（沒出現就墜毀的也算沒噴到）
+  // 百分比計分：0～100 的整數
+  // 'smog'：空氣品質 ＝ 100 － 汙染
+  // 'fixed'：每局出現同一批人，(噴熄 － 誤傷) ÷ 這一關全部的抽菸的人（噴錯一個路人，就少算一個）
   function percent(s) {
-    let base = 0;
-    if (s.scoring === 'pct') base = s.stats.seen ? (s.stats.hit / s.stats.seen) * Math.min(1, s.time / C.clearAt) : 0;
-    else if (s.scoring === 'fixed') base = s.stats.hit / Math.max(1, s.total, s.stats.seen);
-    else return null;
-    return Math.max(0, Math.min(100, Math.floor(base * 100 - s.stats.oops * C.pctPenalty)));
+    if (s.scoring === 'smog') return Math.max(0, Math.min(100, Math.floor(100 - (s.smogEnd !== undefined ? s.smogEnd : s.smog)))); // 墜毀後直接算漲完的數字（最高分在墜毀那一刻就存）
+    if (s.scoring !== 'fixed') return null;
+    const net = s.stats.hit - s.stats.oops;
+    return Math.max(0, Math.min(100, Math.floor((net / Math.max(1, s.total, s.stats.seen)) * 100)));
+  }
+  // 汙染條：每一步更新
+  function stepSmog(s) {
+    if (s.scoring !== 'smog') return;
+    if (s.mode === 'play') {
+      for (const p of s.smokers) {
+        if (p.state !== 'smoking' || !p.seen) continue;
+        p.smogT = (p.smogT || 0) + DT;
+        if (p.smogT <= C.smog.grace || (p.smogged || 0) >= C.smog.cap) continue;
+        const add = Math.min(C.smog.rise * DT, C.smog.cap - (p.smogged || 0));
+        p.smogged = (p.smogged || 0) + add;
+        s.smog += add;
+      }
+    } else if (s.smogEnd !== undefined) {
+      // 墜毀、被抓之後：汙染慢慢漲到最後的數字，讓玩家看到「沒人巡邏，煙繼續飄」
+      const speed = Math.max(1, s.smogEnd - s.smogFrom) / C.smog.fill;
+      s.smog = Math.min(s.smogEnd, s.smog + speed * DT);
+      if (s.mode === 'over') s.smog = s.smogEnd;
+    }
+    s.smog = Math.max(0, Math.min(100, s.smog));
+  }
+  function endSmog(s) {
+    // 剩下沒巡邏的時間，汙染照比例漲到 100
+    if (s.scoring !== 'smog') return;
+    const left = Math.max(0, C.clearAt - s.time) / C.clearAt;
+    s.smogFrom = s.smog;
+    s.smogEnd = s.smog + (100 - s.smog) * left;
   }
   function breakCombo(s) {
     if (s.combo.count >= 2) s.events.push('comboBreak');
@@ -141,6 +169,7 @@
       actRandom: makeRandom((seed ^ 0x5bd1e995) >>> 0), // 人的小動作（看手機、吐煙圈、狗停下來聞），和出現的東西分開
       scoring: opts.scoring || 'flat',
       total: opts.total || 0, // 'fixed'：這一關總共會出現幾個抽菸的人
+      smog: 0, // 'smog'：空氣汙染 0～100
       mode: 'play', // play → falling → over
       time: 0,
       score: 0,
@@ -540,6 +569,7 @@
         if (s.stats.oops >= C.bustLimit) {
           s.mode = 'busted'; // E2：噴錯太多路人，警察來了
           s.ending = { kind: 'busted' };
+          endSmog(s);
           s.events.push('busted');
         }
       } else {
@@ -754,6 +784,7 @@
       !(o.type === 'ring' && o.y < C.ring.top));
 
     updatePeople(s, scroll, move);
+    stepSmog(s);
 
     for (const w of s.waters) stepWater(s, w, move);
     s.waters = s.waters.filter((w) => !w.dead);
@@ -770,6 +801,7 @@
         breakCombo(s); // A1：撞到東西，連擊歸零
         if (s.hp <= 0) {
           s.mode = 'falling';
+          endSmog(s);
           s.ending = { kind: 'crash', cause }; // E3：照撞到的東西決定墜毀結局
           d.vy = -C.crashKick; // H2：最後一撞把無人機彈起來，再翻滾掉下去（12-08 試玩：要有被撞到的感覺）
           s.waters = [];
@@ -801,7 +833,7 @@
 
   const api = {
     W, H, GROUND_Y, LANES, WALK_TOP, SKY_BOTTOM, DT, C, BIRD_TYPES, phaseAt, phaseMix, OBSTACLE_TYPES, COO_TEXT, SIGN_TEXTS, SIGN_W,
-    createGame, step, comboMul, percent, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
+    createGame, step, comboMul, percent, endSmog, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GameCore = api;
