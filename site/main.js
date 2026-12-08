@@ -1241,11 +1241,11 @@
     return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 星期${'日一二三四五六'[d.getDay()]}`;
   }
   const $ = (sel) => document.querySelector(sel);
-  // B：分數決定登在哪一版（門檻先猜，試玩後再調：一局大約出現 110 個抽菸的人）
+  // B：分數決定登在哪一版（門檻先猜，試玩後再調：一局 90 秒大約出現 60 個抽菸的人）
   const PAGES = [
-    { min: 25000, tier: 'extra', label: '號外！', name: '號外' },
-    { min: 10000, tier: 'front', label: 'A1 頭版', name: '頭版' },
-    { min: 3000, tier: 'society', label: 'A8 社會版', name: '社會版' },
+    { min: 12500, tier: 'extra', label: '號外！', name: '號外' },
+    { min: 5000, tier: 'front', label: 'A1 頭版', name: '頭版' },
+    { min: 1500, tier: 'society', label: 'A8 社會版', name: '社會版' },
     { min: 0, tier: 'local', label: 'B6 地方版', name: '地方版' },
   ];
   const PAGES_PCT = [
@@ -1511,7 +1511,7 @@
     },
     {
       title: '不要噴到無辜路人',
-      text: () => ['沒抽菸的人噴到 -50 分，噴錯 6 個會被警察抓走', '撐到天亮（3 分鐘）就通關！'],
+      text: () => ['沒抽菸的人噴到 -50 分，噴錯 6 個會被警察抓走', '撐到天亮（90 秒）就通關！'],
       draw() {
         const s = photoScene({ time: 70, scrollX: 1500 }, { mode: 'play' });
         s.drone = { x: 60, y: 46, vy: 0 };
