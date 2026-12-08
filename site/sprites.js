@@ -372,10 +372,10 @@
     [...'鹹酥雞'].forEach((ch, i) => ctx.drawImage(glyph(ch, '#f8e040'), Math.round(x) + 1 + i * 12, Math.round(y) + 1));
   }
 
-  // 圍爐吃火鍋的桌子（12-08，12×12）：鍋子裡一片高麗菜托著一顆蛋
+  // 圍爐吃火鍋的桌子（12-08，12×12）：鍋子裡一片高麗菜托著一顆蛋；蒸氣和爐火在 main.js 畫（會動）
   const HOTPOT_TABLE = sprite([
-    '..W...W.....', '...W...W....', '.KkkkkkkkK..', '.KlLlwylkK..', '..KKKKKKK...', 'qqqqqqqqqqqq',
-    'CCCCCCCCCCCC', '.t........t.', '.t........t.', '.t........t.', '.t........t.', 'tt........tt',
+    '............', '.KkkkkkkkK..', '.KlLlwylkK..', '..KKKKKKK...', '............', 'qqqqqqqqqqqq',
+    'CCCCCCCCCCCC', '.t........t.', '.t........t.', '.t........t.', '.t........t.', 'tt........tt', // 第 5 行空著，畫卡式爐的火；蒸氣另外畫（main.js drawSteam）
   ]);
 
   // 往上飄的煙圈（P2，8×6）：會擋無人機，所以畫外框

@@ -57,6 +57,7 @@
     seatH: 14, // 坐著下棋的阿公
     phone: { every: [3, 5], stop: 1.2 }, // 上班族走一走停下來看手機
     sniff: { every: [3, 5], stop: 1.5 }, // 狗走一走停下來聞
+    cheer: { chance: 0.5, time: 1.4 }, // 留友看：噴中排隊、圍爐的抽菸的人，同一組的路人有一半機會喊「留友看」
     smellRange: 50, // 學生離抽菸的人多近會聞到煙味
     studentRush: 3, // 學生聞到煙味時走路速度變幾倍
     // 第三階段（N、R）
@@ -159,6 +160,16 @@
     s.smogFrom = s.smog;
     s.smogEnd = s.smog + (100 - s.smog) * left;
   }
+  // 留友看（12-08）：同一組還站在原地、沒被噴到的路人，有機會喊一聲，頭上冒出讚或愛心
+  function cheer(s, p) {
+    if (!p.group) return;
+    const mates = s.walkers.filter((q) => q.group === p.group && q.state === 'ok' && q.x > 0 && q.x < W);
+    if (!mates.length || s.actRandom() >= C.cheer.chance) return;
+    const q = mates[Math.floor(s.actRandom() * mates.length)];
+    q.cheer = C.cheer.time;
+    q.cheerIcon = s.actRandom() < 0.5 ? 'like' : 'heart';
+    s.events.push('cheer');
+  }
   function breakCombo(s) {
     if (s.combo.count >= 2) s.events.push('comboBreak');
     s.combo.count = 0;
@@ -183,6 +194,7 @@
       waters: [],
       smokers: [],
       walkers: [], // 不抽菸的路人（P1）
+      groups: 0, // 已經出現過幾組人（排隊、圍爐）
       props: [], // 場景裡不會撞的東西：棋桌、公車站牌（P4）
       obstacles: [],
       splashes: [],
@@ -304,6 +316,7 @@
       w: look === 4 ? 16 : undefined,
       walk: move === 'stand' ? 0 : opts.walk || (r() < 0.5 ? -1 : 1),
       face: opts.face || 0, // 站著的人面向哪邊（1 右；預設面向左）
+      group: opts.group || 0, // 同一組（排隊、圍爐）的人同一個號碼；0 是自己一個
       state: 'smoking', // smoking → fleeing（半透明，不能再被打中，T3）
       age: r() * 10,
       phoneIn: between(r, C.phone.every), phone: 0,
@@ -322,6 +335,7 @@
       w: kind === 'delivery' ? 16 : undefined, // 外送機車比人寬
       walk: opts.walk || 0,
       face: opts.face || 0, // 坐著、站著的人面向哪邊（1 右、-1 左）
+      group: opts.group || 0,
       state: 'ok', // ok → wet（被噴到，停在原地滴水，不能再被噴到）
       age: r() * 10,
       sniffIn: between(r, C.sniff.every), sniff: 0,
@@ -397,10 +411,11 @@
       const start = night ? 42 : 12; // 鹹酥雞攤比站牌寬
       const n = 3;
       const who = phase === 'dusk' ? 0 : 1 + Math.floor(r() * (n - 1)); // 黃昏抽菸的人在最左邊；夜晚在中間或右邊
+      const group = ++s.groups;
       for (let i = 0; i < n; i++) {
         const x = W + start + i * 11;
-        if (i === who) addSmoker(s, 0, x, 1, { move: 'stand' });
-        else addWalker(s, 'queue', x, 1, { face: -1 });
+        if (i === who) addSmoker(s, 0, x, 1, { move: 'stand', group });
+        else addWalker(s, 'queue', x, 1, { face: -1, group });
       }
       width = start + n * 11;
     }
@@ -416,11 +431,12 @@
     const at = (dx, w) => (side === 'left' ? tree.x + 4 - dx - w : tree.x + dx);
     const face = (f) => (side === 'left' ? -f : f);
     s.props.push({ type: side === 'left' ? 'chess' : 'hotpot', x: at(16, 12) }); // 夜晚改成圍著火鍋（裡面有高麗菜煮蛋）
-    addWalker(s, 'chess', at(7, 8), 1, { face: face(1) });
-    addWalker(s, 'chess', at(28, 8), 1, { face: face(-1) });
+    const group = ++s.groups;
+    addWalker(s, 'chess', at(7, 8), 1, { face: face(1), group });
+    addWalker(s, 'chess', at(28, 8), 1, { face: face(-1), group });
     // 看棋的人是蹲著的工地師傅：藍白拖阿伯在樹旁邊不能吐煙圈（O4），放他在這裡會一直不吐（12-07 試玩）
     // 火鍋（夜晚）：抽菸的人蹲在最右邊，才不會擋住鍋子（也是最難噴的位置）
-    addSmoker(s, 1, side === 'left' ? at(18, 8) : at(36, 8), 0, { move: 'stand' });
+    addSmoker(s, 1, side === 'left' ? at(18, 8) : at(36, 8), 0, { move: 'stand', group });
   }
 
   function spawnObstacle(s) {
@@ -625,6 +641,7 @@
         s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '+' + pts });
         s.stats.hit += 1;
         s.events.push('hit');
+        cheer(s, p);
       }
       return;
     }
@@ -747,12 +764,13 @@
         }
       }
       if (p.shout > 0) p.shout -= DT;
+      if (p.cheer > 0) p.cheer -= DT;
       if (p.kind === 'delivery') pace = 1; // 外送不停紅燈（很趕）
       const speed = p.kind === 'jogger' ? C.jogSpeed : p.kind === 'delivery' ? C.deliverySpeed : C.walkSpeed;
       p.x += (-scroll + p.walk * speed * pace) * DT;
     }
-    s.smokers = s.smokers.filter((p) => p.x > -20 && p.x < W + 60);
-    s.walkers = s.walkers.filter((p) => p.x > -30 && p.x < W + 60);
+    s.smokers = s.smokers.filter((p) => p.x > -20 && p.x < W + 90); // 右邊留寬一點：夜晚鹹酥雞攤排隊的最後一個人生在 W + 64（12-08 修：原本 W + 60 會一出生就被刪掉）
+    s.walkers = s.walkers.filter((p) => p.x > -30 && p.x < W + 90);
     for (const o of s.props) o.x -= move;
     s.props = s.props.filter((o) => o.x > -40);
   }

@@ -117,13 +117,30 @@
   .stats .new { font-style: normal; color: #fff; background: #d02828; padding: 0 calc(var(--ps) * 2px); margin-left: calc(var(--ps) * 3px); }
   /* B：分數決定登在哪一版（頭版標題大、地方版標題小） */
   .mast .page { font-style: normal; font-size: calc(var(--ps) * 7px); padding: 0 calc(var(--ps) * 2px); border: calc(var(--ps) * 1px) solid #1c1c1c; white-space: nowrap; }
-  .paper[data-tier=local] { --hs: .72; }
+  /* 12-08：四個版一眼看得出差別
+     地方版：泛黃的舊紙、黑白照片、標題小，下面擠著分類廣告
+     社會版：一般
+     頭版：報頭反白（黑底白字）、標題大、底下粗黑線
+     號外：紅框、紅報頭、紅色大標題 */
+  .paper .ads { display: none; margin: calc(var(--ps) * 2px) 0 0; border-top: calc(var(--ps) * 1px) dashed #888; padding-top: calc(var(--ps) * 1px); font-size: calc(var(--ps) * 6px); color: #666; white-space: nowrap; overflow: hidden; }
+  .paper[data-tier=local] { --hs: .72; background: #ddd2b4; }
+  .paper[data-tier=local] .ads { display: block; }
+  .paper[data-tier=local] #photo { filter: grayscale(1) contrast(1.1); }
+  .paper[data-tier=local] .mast b { font-size: calc(var(--ps) * 12px); }
   .paper[data-tier=local] .mast .page { color: #777; border-color: #999; }
   .paper[data-tier=front] { --hs: 1.2; }
-  .paper[data-tier=front] .mast .page { background: #1c1c1c; color: #f2ecdc; }
-  .paper[data-tier=extra] { --hs: 1.3; }
+  .paper[data-tier=front] .mast { background: #1c1c1c; color: #f2ecdc; padding: 0 calc(var(--ps) * 3px); border-bottom: none; }
+  .paper[data-tier=front] .mast .page { background: #f2ecdc; color: #1c1c1c; }
+  .paper[data-tier=front] .story h3 { border-bottom: calc(var(--ps) * 2px) solid #1c1c1c; padding-bottom: calc(var(--ps) * 1px); }
+  .paper[data-tier=extra] { --hs: 1.3; outline: calc(var(--ps) * 3px) solid #d02828; outline-offset: calc(var(--ps) * -2px); }
+  .paper[data-tier=extra] .mast { background: #d02828; color: #fff; padding: 0 calc(var(--ps) * 3px); border-bottom: none; }
   .paper[data-tier=extra] .story h3 { color: #c01818; }
-  .paper[data-tier=extra] .mast .page { background: #d02828; color: #fff; border-color: #d02828; font-size: calc(var(--ps) * 9px); }
+  .paper[data-tier=extra] .mast .page { background: #f8e040; color: #c01818; border-color: #f8e040; font-size: calc(var(--ps) * 9px); }
+  .paper[data-tier=extra] #photo { border-color: #d02828; }
+  /* ㄅ級分（12-08）：照片右下角蓋一個紅色印章，ㄅ最好、ㄉ最差 */
+  .paper figure { position: relative; }
+  .grade { position: absolute; right: calc(var(--ps) * 2px); top: calc(var(--ps) * 56px); font-weight: normal; font-size: calc(var(--ps) * 7px); color: #d02828; border: calc(var(--ps) * 1px) solid #d02828; border-radius: 50%; padding: calc(var(--ps) * 3px) calc(var(--ps) * 2px); background: rgba(242, 236, 220, .85); transform: rotate(-12deg); line-height: 1; }
+  .grade:empty { display: none; }
   .paper .goal { margin: calc(var(--ps) * 2px) 0 0; font-size: calc(var(--ps) * 6px); color: #1c1c1c; background: #f8e070; padding: 0 calc(var(--ps) * 2px); display: inline-block; }
   .paper .bonus { margin: calc(var(--ps) * 2px) 0 0; font-size: calc(var(--ps) * 6px); color: #a02020; }
   .again { position: absolute; right: calc(var(--ps) * 4px); bottom: calc(var(--ps) * 3px); font-size: calc(var(--ps) * 7px); background: rgba(16, 24, 40, .8); padding: 0 calc(var(--ps) * 3px); animation: blink 1s steps(2) infinite; }
@@ -133,6 +150,8 @@
     html.touch .paper { width: calc(var(--ps) * 200px); }
     html.touch .cols { flex-direction: column; }
     html.touch #photo { width: calc(var(--ps) * 190px); height: calc(var(--ps) * 142.5px); }
+    html.touch .grade { top: calc(var(--ps) * 116px); font-size: calc(var(--ps) * 10px); }
+    html.touch .paper .ads { font-size: calc(var(--ps) * 8px); }
     html.touch .mast { flex-direction: column; align-items: flex-start; }
     html.touch .mast b { font-size: calc(var(--ps) * 22px); white-space: nowrap; }
     html.touch .mast span, html.touch .paper figcaption { font-size: calc(var(--ps) * 8px); }
@@ -222,7 +241,7 @@
     <div class="paper" id="paper">
       <div class="mast"><b>早安日報</b><em class="page" data-page></em><span data-date></span></div>
       <div class="cols">
-        <figure><canvas id="photo" width="104" height="78"></canvas><figcaption data-caption></figcaption></figure>
+        <figure><canvas id="photo" width="104" height="78"></canvas><b class="grade" data-grade></b><figcaption data-caption></figcaption></figure>
         <div class="story">
           <h3 data-headline></h3>
           <p class="sub" data-sub></p>
@@ -237,6 +256,7 @@
           <p class="bonus" data-bonus hidden></p>
         </div>
       </div>
+      <p class="ads">【分類廣告】徵無人機駕駛，會噴水佳｜巷口雜貨店收舊報紙</p>
     </div>
     <div class="again"><span class="mouse-only">點一下或按空白鍵再玩一次</span><span class="touch-only">點一下再玩一次</span></div>
   </div>

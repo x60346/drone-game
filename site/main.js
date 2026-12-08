@@ -641,6 +641,7 @@
     }
     ctx.globalAlpha = 1;
     if (p.shout > 0 && !wet) S.drawCoo(ctx, p.x - 14, p.y - 22, Math.min(1, p.shout * 3), '企鵝'); // 對夜鷺喊
+    if (p.cheer > 0 && !wet) drawCheer(p);
     if (p.kind === 'student' && p.rush && !wet && moving) {
       // 加快腳步：腳後跟揚起小灰塵
       const bx = flip ? p.x - 3 : p.x + 9;
@@ -657,9 +658,51 @@
     }
   }
 
+  // 留友看（12-08）：同一組的路人看到抽菸的人被噴，喊「留友看」，頭上飄出一個讚或愛心
+  const LIKE_ICON = ['...w...', '..ww...', '..ww...', 'wwwwww.', 'wwwwww.', 'wwwwww.', 'wwwww..'];
+  const HEART_ICON = ['.ww.ww.', 'wwwwwww', 'wwwwwww', '.wwwww.', '..www..', '...w...'];
+  function drawCheer(p) {
+    const left = p.cheer / C.cheer.time; // 1 剛喊、0 結束
+    const a = Math.min(1, p.cheer * 3);
+    S.drawCoo(ctx, p.x - 18, p.y - 22, a, '留友看');
+    const like = p.cheerIcon === 'like';
+    const icon = like ? LIKE_ICON : HEART_ICON;
+    const ix = Math.round(p.x + 28);
+    const iy = Math.round(p.y - 22 - (1 - left) * 10); // 慢慢往上飄
+    ctx.globalAlpha = a;
+    rect(ix - 2, iy - 2, 11, icon.length + 4, like ? '#2a64d8' : '#ffffff'); // 圓圓的底（讚是藍底白手，愛心是白底紅心）
+    rect(ix - 1, iy - 3, 9, 1, like ? '#2a64d8' : '#ffffff');
+    rect(ix - 1, iy + icon.length + 2, 9, 1, like ? '#2a64d8' : '#ffffff');
+    icon.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === 'w') rect(ix + i, iy + j, 1, 1, like ? '#ffffff' : '#e8304c'); }));
+    ctx.globalAlpha = 1;
+  }
+
+  // 火鍋冒的蒸氣（12-08）：細細彎彎、淡藍白色的幾條線，從鍋子正上方冒出來，沒有菸頭的火光；
+  // 鍋子下面有卡式爐的藍色火。和抽菸的一團一團灰煙分得出來
+  function drawSteam(o, time) {
+    const cx = o.x + 5;
+    const top = G.LANES[1] - 14;
+    for (let i = 0; i < 3; i++) {
+      const ph = (time * 0.9 + i / 3) % 1;
+      const x0 = cx + (i - 1) * 2;
+      ctx.globalAlpha = 0.75 * (1 - ph);
+      for (let k = 0; k < 4; k++) {
+        const y = top - Math.round(ph * 8) - k;
+        rect(x0 + Math.round(Math.sin((y + i * 3) * 0.8)), y, 1, 1, '#e8f4ff');
+      }
+    }
+    ctx.globalAlpha = 1;
+    const flick = Math.floor(time * 10) % 2;
+    rect(o.x + 3, G.LANES[1] - 10, 5, 1, '#3060ff');
+    rect(o.x + 4 + flick, G.LANES[1] - 10, 2, 1, '#80c8ff');
+  }
+
   function drawProp(o) {
     if (o.type === 'chess') S.drawSprite(ctx, S.CHESS_TABLE, o.x, G.LANES[1] - 10);
-    if (o.type === 'hotpot') S.drawSprite(ctx, S.HOTPOT_TABLE, o.x, G.LANES[1] - 14);
+    if (o.type === 'hotpot') {
+      S.drawSprite(ctx, S.HOTPOT_TABLE, o.x, G.LANES[1] - 14);
+      drawSteam(o, performance.now() / 1000);
+    }
     if (o.type === 'bus') S.drawSprite(ctx, S.BUS_STOP, o.x, G.LANES[1] - 24);
     if (o.type === 'stall') S.drawStall(ctx, o.x, G.LANES[1] - 24);
   }
@@ -912,7 +955,14 @@
   }
 
   // 汙染條（測試中的計分方式）：整個畫面蒙上一層灰黃的霧，上方中間一條汙染程度
-  const SMOG_ICON = ['00110', '01111', '11111', '01110']; // 一朵煙
+// 左邊笑臉（空氣好）、右邊戴口罩咳嗽的臉（空氣壞）（12-08：原本只有一朵煙，看不出是汙染條）
+  // k 外框、f 臉、e 眼睛嘴巴、m 口罩
+  const AIR_GOOD = ['.kkkkk.', 'kfffffk', 'kfefefk', 'kfffffk', 'kefffek', 'kfeeefk', '.kkkkk.'];
+  const AIR_BAD = ['.kkkkk.', 'kfffffk', 'kefffek', 'kfefefk', 'kmmmmmk', 'kmmmmmk', '.kkkkk.'];
+  function drawFace(rows, x, y, face, mask) {
+    const col = { k: '#202030', f: face, e: '#202030', m: mask };
+    rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(x + i, y + j, 1, 1, col[ch]); }));
+  }
   function drawSmog(g) {
     const k = g.smog / 100;
     if (k > 0) {
@@ -922,9 +972,8 @@
     const bw = 60;
     const bx = Math.round((W - bw) / 2) + 4; // 上方中間（右上角有音效按鈕）
     const by = 5;
-    SMOG_ICON.forEach((row, j) => {
-      for (let i = 0; i < 5; i++) if (row[i] === '1') rect(bx - 8 + i, by + j, 1, 1, '#d8d0c0');
-    });
+    drawFace(AIR_GOOD, bx - 10, by - 2, '#f8d040'); // 黃色笑臉（綠色看起來像外星人）
+    drawFace(AIR_BAD, bx + bw + 3, by - 2, '#a09890', '#f0f0f0'); // 灰色的臉戴白口罩
     rect(bx - 1, by - 1, bw + 2, 6, '#202030');
     rect(bx, by, bw, 4, '#5a8a5a'); // 空的部分：乾淨的綠
     const fill = Math.round(bw * k);
@@ -1309,6 +1358,12 @@
     { min: 40, tier: 'society', label: 'A8 社會版', name: '社會版' },
     { min: 0, tier: 'local', label: 'B6 地方版', name: '地方版' },
   ];
+  // ㄅ級分（12-08，台灣 YouTuber 的注音評分）：ㄅ 最好，接著 ㄆ、ㄇ、ㄈ、ㄉ。上面三級和報紙版面同一條線
+  const GRADES = [[12500, 90, 'ㄅ'], [5000, 70, 'ㄆ'], [1500, 40, 'ㄇ'], [500, 15, 'ㄈ'], [0, 0, 'ㄉ']];
+  function gradeFor(score) {
+    const pct = isPct();
+    return GRADES.find(([pts, p]) => score >= (pct ? p : pts))[2] + '級分';
+  }
   function pageFor(score) {
     const list = isPct() ? PAGES_PCT : PAGES;
     const i = list.findIndex((p) => score >= p.min);
@@ -1331,6 +1386,7 @@
     set('[data-combo]', g.stats.maxCombo || 0);
     const page = pageFor(result(g));
     set('[data-page]', settings.pages ? page.label : '');
+    set('[data-grade]', gradeFor(result(g)));
     const goal = $('[data-goal]');
     if (goal) {
       goal.hidden = !page.next || !settings.pages;
@@ -1412,6 +1468,7 @@
     comboBreak: (a, t) => { tone(a, t, 520, 0.08, 'square', 0.04); tone(a, t + 0.08, 330, 0.14, 'square', 0.04); }, // 連擊斷掉
     oops: (a, t) => { tone(a, t, 330, 0.12, 'sawtooth', 0.05, 220); tone(a, t + 0.12, 220, 0.2, 'sawtooth', 0.05, 150); }, // 噴錯：噗噗
     pop: (a, t) => noise(a, t, 0.12, 0.08, 1200), // 煙圈散掉
+    cheer: (a, t) => { tone(a, t, 1046, 0.06, 'square', 0.03); tone(a, t + 0.07, 1318, 0.1, 'square', 0.03); }, // 留友看：叮叮
     penguin: (a, t) => { tone(a, t, 660, 0.09, 'square', 0.04); tone(a, t + 0.1, 880, 0.14, 'square', 0.04); noise(a, t + 0.6, 0.25, 0.05, 2200); }, // 「企鵝！」然後拍翅膀飛走
     hurt: (a, t) => { noise(a, t, 0.18, 0.2, 700); tone(a, t, 180, 0.18, 'square', 0.06, 80); }, // 撞到
     crash: (a, t) => { noise(a, t, 0.35, 0.5, 900); tone(a, t, 90, 0.3, 'square', 0.12, 40); tone(a, t + 0.2, 900, 0.8, 'triangle', 0.08, 60); noise(a, t + 1, 0.4, 0.3, 500); }, // 墜落：碰！咻～碰
