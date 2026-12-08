@@ -78,6 +78,7 @@ function boot(storage = new Map(), fresh = false) {
     extras,
     bests,
     isNew,
+    score,
     others,
     get api() {
       return win.__drone;
@@ -180,40 +181,40 @@ test('K3、C7 暫停很久再繼續，不會一下子補跑', async () => {
 test('S2 另一個分頁已經存了比較高的分數，這一頁低分結束不會蓋掉，也不顯示新紀錄', async () => {
   const storage = new Map();
   const t = await started(storage);
-  storage.set('smoke-patrol-best', '500'); // 另一個分頁在這一頁開始後才破紀錄
+  storage.set('smoke-patrol-best-smog', '80'); // 另一個分頁在這一頁開始後才破紀錄
   const g = t.api.game;
-  g.score = 100;
+  g.time = G.C.clearAt / 2; // 撐了一半、沒漏人：墜毀後空氣品質 50%
   g.hp = 1;
   g.inv = 0;
   g.obstacles.push({ ...G.makeObstacle('tree', () => 0.5), x: g.drone.x + 7, age: 0 });
   g.drone.y = 80;
   for (let i = 0; i < 200; i++) t.frame(17);
   assert.equal(t.api.mode, 'over');
-  assert.equal(storage.get('smoke-patrol-best'), '500');
+  assert.equal(storage.get('smoke-patrol-best-smog'), '80');
   assert.equal(t.isNew.hidden, true, '不是新紀錄');
-  assert.equal(t.api.best, 500);
+  assert.equal(t.api.best, 80);
 });
 
 test('S2 別的分頁破紀錄時，這一頁顯示的最高分跟著更新', async () => {
   const storage = new Map();
   const t = boot(storage);
   await new Promise((r) => setImmediate(r));
-  storage.set('smoke-patrol-best', '800');
-  t.win.emit('storage', { key: 'smoke-patrol-best' });
-  assert.equal(String(t.bests[0].textContent), '800');
+  storage.set('smoke-patrol-best-smog', '80');
+  t.win.emit('storage', { key: 'smoke-patrol-best-smog' });
+  assert.equal(String(t.bests[0].textContent), '80%');
 });
 
 test('S2 自己破紀錄會存起來', async () => {
   const storage = new Map();
   const t = await started(storage);
   const g = t.api.game;
-  g.score = 300;
+  g.time = G.C.clearAt / 2;
   g.hp = 1;
   g.inv = 0;
   g.obstacles.push({ ...G.makeObstacle('tree', () => 0.5), x: g.drone.x + 7, age: 0 });
   g.drone.y = 80;
   for (let i = 0; i < 200; i++) t.frame(17);
-  assert.equal(storage.get('smoke-patrol-best'), '300');
+  assert.equal(storage.get('smoke-patrol-best-smog'), '50', '撐一半：剩下一半時間算成汙染');
   assert.equal(t.isNew.hidden, false, '顯示新紀錄');
 });
 
@@ -444,7 +445,8 @@ test('E5 撞樹墜毀：報紙標題照撞到的東西，寫出分數、成功�
   const storage = new Map();
   const t = await started(storage);
   const g = await endGame(t, (g) => {
-    g.score = 300;
+    g.time = G.C.clearAt / 2;
+    g.smog = 10;
     g.stats = { seen: 5, hit: 3, oops: 1 };
     g.hp = 1;
     g.obstacles.push({ ...G.makeObstacle('tree', () => 0.5), x: g.drone.x + 7, age: 0 });
@@ -455,22 +457,22 @@ test('E5 撞樹墜毀：報紙標題照撞到的東西，寫出分數、成功�
   assert.equal((t.others['[data-hits]'] || {}).textContent, '3／5');
   assert.equal(t.others['[data-oops]'].textContent, 1);
   assert.equal(t.isNew.hidden, false, '新高分');
-  assert.equal(t.others['[data-bonus]'].hidden, true, '墜毀沒有剩血加分');
+  assert.equal(t.score.textContent, '45%', '汙染 10 ＋ 剩一半時間 (100－10)×½ ＝ 55，空氣品質 45%');
+  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄇ級分');
 });
 
-test('E5 通關：報紙寫通關標題，剩下的血加多少分、為什麼加；破紀錄會存起來', async () => {
+test('E5 通關：報紙寫通關標題；全部噴到是空氣品質 100%、ㄅ級分、號外；破紀錄會存起來', async () => {
   const storage = new Map();
   const t = await started(storage);
   await endGame(t, (g) => {
     g.time = G.C.clearAt - 0.1;
     g.hp = 3;
-    g.score = 100;
   });
-  assert.equal(storage.get('smoke-patrol-best'), '1000', '100 + 剩 3 格血 ×300');
+  assert.equal(storage.get('smoke-patrol-best-smog'), '100');
   assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '神秘怪客造就無菸街道');
-  assert.equal(t.others['[data-bonus]'].hidden, false);
-  assert.ok(t.others['[data-bonus]'].textContent.includes('+900'), t.others['[data-bonus]'].textContent);
-  assert.ok(t.others['[data-bonus]'].textContent.includes('剩 3 格血'), t.others['[data-bonus]'].textContent);
+  assert.equal(t.score.textContent, '100%');
+  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄅ級分');
+  assert.equal((t.others['[data-page]'] || {}).textContent, '號外！');
 });
 
 test('E5 被抓：報紙寫被抓的標題；報紙拍下去（1.3 秒）之前點了不會馬上重來', async () => {
@@ -488,16 +490,29 @@ test('E5 被抓：報紙寫被抓的標題；報紙拍下去（1.3 秒）之前�
   assert.equal(t.api.mode, 'play');
 });
 
-test('B 報紙版面看分數：寫出登在哪一版、還差幾分上更大的版、最高連擊', async () => {
+test('ㄅ級分：空氣品質 90% 以上是 ㄅ級分、登號外；89% 是 ㄆ級分、頭版', async () => {
+  const t = await started();
+  const g = t.api.game;
+  g.smog = 10;
+  t.api.paper({ kind: 'clear' });
+  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄅ級分');
+  assert.equal((t.others['[data-page]'] || {}).textContent, '號外！');
+  g.smog = 11;
+  t.api.paper({ kind: 'clear' });
+  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄆ級分');
+  assert.equal((t.others['[data-page]'] || {}).textContent, 'A1 頭版');
+});
+
+test('B 報紙版面看空氣品質：寫出登在哪一版、還差幾 % 上更大的版、最高連擊', async () => {
   const t = await started();
   await endGame(t, (g) => {
-    g.score = 2000;
+    g.smog = 50;
     g.stats = { seen: 20, hit: 12, oops: 6, maxCombo: 7 };
     g.mode = 'busted';
     g.ending = { kind: 'busted' };
   });
   assert.equal((t.others['[data-page]'] || {}).textContent, 'A8 社會版');
   assert.equal(t.others['[data-goal]'].hidden, false);
-  assert.equal(t.others['[data-goal]'].textContent, `再 ${(3000).toLocaleString()} 分就能登上頭版`);
+  assert.equal(t.others['[data-goal]'].textContent, '再 20% 就能登上頭版');
   assert.equal((t.others['[data-combo]'] || {}).textContent, 7);
 });

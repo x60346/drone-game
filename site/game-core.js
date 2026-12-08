@@ -35,9 +35,9 @@
     hitScore: 100, // T2
     comboWindow: 3, // A1：上一個噴中後幾秒內再噴中，連擊才接得上
     comboMax: 5, // A1：倍率最高 ×5
-    // 汙染條計分（'smog'）：抽菸的人進畫面 grace 秒後開始冒煙，每秒讓汙染 +rise，每個人最多 +cap（噴熄就停）
+    // 汙染條計分（'smog'，12-08 選定）：沒噴到、走出畫面的抽菸的人，每個讓汙染 +miss（全部噴到就是 100%）
     // 全部沒噴大約剛好 100。墜毀或被抓：沒人巡邏的剩下時間，汙染照比例往 100 漲（fill 秒內漲完）
-    smog: { grace: 1, rise: 2.5, cap: 2.5, fill: 1.2 },
+    smog: { miss: 1.9, fill: 1.2 },
     weaveAmp: 8, // S 型走的人在三排之間來回
     // 鳥：麻雀小、快、三隻一群；珠頸斑鳩大、慢、會叫「咕、固、菇」（對話框）
     sparrow: { w: 8, h: 6, extra: 55, wave: 3, waveSpeed: 6 },
@@ -137,13 +137,15 @@
   function stepSmog(s) {
     if (s.scoring !== 'smog') return;
     if (s.mode === 'play') {
+      // 12-08 第二版：只有沒噴到、離開畫面的人才算汙染（每人 +miss）。全部噴到就是 100%，噴得早晚不影響
       for (const p of s.smokers) {
-        if (p.state !== 'smoking' || !p.seen) continue;
-        p.smogT = (p.smogT || 0) + DT;
-        if (p.smogT <= C.smog.grace || (p.smogged || 0) >= C.smog.cap) continue;
-        const add = Math.min(C.smog.rise * DT, C.smog.cap - (p.smogged || 0));
-        p.smogged = (p.smogged || 0) + add;
-        s.smog += add;
+        const out = p.x >= W || p.x + (p.w || C.smokerW) <= 0;
+        if (!out) p.shown = true; // 進過畫面
+        else if (p.shown && !p.missed && p.state === 'smoking') {
+          p.missed = true; // 跑掉了
+          s.smog += C.smog.miss;
+          s.events.push('missed');
+        }
       }
     } else if (s.smogEnd !== undefined) {
       // 墜毀、被抓之後：汙染慢慢漲到最後的數字，讓玩家看到「沒人巡邏，煙繼續飄」
@@ -619,7 +621,7 @@
         p.wetT = 0;
         s.score = Math.max(0, s.score - C.penalty); // P1：最低 0 分
         breakCombo(s); // A1：噴錯人，連擊歸零
-        s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '-' + C.penalty, bad: true });
+        if (s.scoring !== 'smog') s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '-' + C.penalty, bad: true }); // 汙染條模式沒有分數，不跳數字
         s.stats.oops += 1;
         s.events.push('oops');
         if (s.stats.oops >= C.bustLimit) {
@@ -638,7 +640,7 @@
         s.stats.maxCombo = Math.max(s.stats.maxCombo, s.combo.count);
         const pts = C.hitScore * comboMul(s);
         s.score += pts;
-        s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '+' + pts });
+        if (s.scoring !== 'smog') s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '+' + pts });
         s.stats.hit += 1;
         s.events.push('hit');
         cheer(s, p);

@@ -47,18 +47,6 @@
     background: rgba(248, 240, 216, .85); font: calc(var(--s) * 7px)/1 sans-serif;
   }
   .row { display: flex; gap: calc(var(--s) * 4px); }
-  .setline { font-size: calc(var(--s) * 7px); color: #a8d8f8; }
-  /* 測試設定面板（測試用） */
-  .settings { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(8, 12, 24, .85); -webkit-font-smoothing: none; }
-  .settings[hidden] { display: none; }
-  .set-box { background: #f2ecdc; color: #1c1c1c; padding: calc(var(--s) * 5px) calc(var(--s) * 8px); font: calc(var(--s) * 8px)/1.5 GamePixelTC, "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; gap: calc(var(--s) * 1px); user-select: none; }
-  .set-box h3 { margin: 0 0 calc(var(--s) * 2px); font-weight: normal; font-size: calc(var(--s) * 10px); }
-  .set-box small { font-size: calc(var(--s) * 6px); color: #777; }
-  .set-title { margin-top: calc(var(--s) * 2px); color: #a02020; }
-  .set-box label { display: flex; align-items: center; gap: calc(var(--s) * 3px); cursor: pointer; }
-  .set-box input { width: calc(var(--s) * 7px); height: calc(var(--s) * 7px); margin: 0; }
-  .set-box .btn { align-self: center; margin-top: calc(var(--s) * 3px); }
-  html.touch .settings, html.touch .settings * { touch-action: manipulation; }
   .btn { font: inherit; font-size: calc(var(--s) * 10px); color: var(--shade); background: var(--ink); border: calc(var(--s) * 1px) solid var(--shade); padding: calc(var(--s) * 1px) calc(var(--s) * 8px); box-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 var(--shade); }
   /* 報紙（E5）和教學（B）蓋住整個視窗，用 --ps 放大（手機直拿時下面的空白也用上）。 */
   #over, #tutorial { position: fixed; inset: 0; z-index: 4; font-size: calc(var(--ps) * 12px); }
@@ -142,7 +130,6 @@
   .grade { position: absolute; right: calc(var(--ps) * 2px); top: calc(var(--ps) * 56px); font-weight: normal; font-size: calc(var(--ps) * 7px); color: #d02828; border: calc(var(--ps) * 1px) solid #d02828; border-radius: 50%; padding: calc(var(--ps) * 3px) calc(var(--ps) * 2px); background: rgba(242, 236, 220, .85); transform: rotate(-12deg); line-height: 1; }
   .grade:empty { display: none; }
   .paper .goal { margin: calc(var(--ps) * 2px) 0 0; font-size: calc(var(--ps) * 6px); color: #1c1c1c; background: #f8e070; padding: 0 calc(var(--ps) * 2px); display: inline-block; }
-  .paper .bonus { margin: calc(var(--ps) * 2px) 0 0; font-size: calc(var(--ps) * 6px); color: #a02020; }
   .again { position: absolute; right: calc(var(--ps) * 4px); bottom: calc(var(--ps) * 3px); font-size: calc(var(--ps) * 7px); background: rgba(16, 24, 40, .8); padding: 0 calc(var(--ps) * 3px); animation: blink 1s steps(2) infinite; }
   /* 手機直拿：畫面窄，照片放上面、文字放下面，字放大 */
   @media (orientation: portrait) {
@@ -157,7 +144,7 @@
     html.touch .mast span, html.touch .paper figcaption { font-size: calc(var(--ps) * 8px); }
     html.touch .story h3 { font-size: calc(var(--ps) * 17px * var(--hs, 1)); }
     html.touch .mast .page, html.touch .paper .goal { font-size: calc(var(--ps) * 9px); }
-    html.touch .story .sub, html.touch .paper .bonus { font-size: calc(var(--ps) * 9px); }
+    html.touch .story .sub { font-size: calc(var(--ps) * 9px); }
     html.touch .stats { font-size: calc(var(--ps) * 11px); }
     html.touch .again { font-size: calc(var(--ps) * 10px); bottom: calc(var(--ps) * 12px); right: 50%; transform: translateX(50%); }
     html.touch #tutImg { width: calc(var(--ps) * 220px); height: calc(var(--ps) * 146.7px); }
@@ -211,24 +198,8 @@
       <b>右上 ❚❚</b><span>暫停</span>
     </div>
     <div>最高分 <span data-best>0</span></div>
-    <div class="row"><button id="howBtn" class="btn" type="button">怎麼玩</button><button id="setBtn" class="btn" type="button">⚙ 測試設定</button></div>
-    <div class="setline" data-setline></div>
+    <div class="row"><button id="howBtn" class="btn" type="button">怎麼玩</button></div>
     <div class="hint"><span class="mouse-only">點一下或按空白鍵開始</span><span class="touch-only">點一下開始</span></div>
-  </div>
-
-  <!-- 測試設定（測試用，選定路線後刪除） -->
-  <div class="settings" id="settings" hidden>
-    <div class="set-box">
-      <h3>測試設定 <small>（選定路線後會刪除）</small></h3>
-      <div class="set-title">計分方式</div>
-      <label><input type="radio" name="scoring" value="flat"> 每個 100 分（原本的）</label>
-      <label><input type="radio" name="scoring" value="combo"> 連擊倍率：連續噴中 ×2～×5</label>
-      <label><input type="radio" name="scoring" value="smog"> 空氣汙染條：漏掉的人越多，空氣越髒</label>
-      <label><input type="radio" name="scoring" value="fixed"> 百分比：固定關卡（每局同一批人）</label>
-      <div class="set-title">報紙</div>
-      <label><input type="checkbox" name="pages"> 依成績分版面（地方版～號外）</label>
-      <button id="setDone" class="btn" type="button">完成</button>
-    </div>
   </div>
 
   <div class="screen" id="paused" hidden>
@@ -246,14 +217,13 @@
           <h3 data-headline></h3>
           <p class="sub" data-sub></p>
           <dl class="stats">
-            <dt data-score-label>分數</dt><dd><span data-score>0</span><em class="new" data-new hidden>新高分！</em></dd>
+            <dt>空氣品質</dt><dd><span data-score>0</span><em class="new" data-new hidden>新高分！</em></dd>
             <dt>最高分</dt><dd data-best>0</dd>
             <dt>成功懲戒</dt><dd><span data-hits>0／0</span> 人</dd>
             <dt>誤傷路人</dt><dd><span data-oops>0</span> 人</dd>
             <dt>最高連擊</dt><dd><span data-combo>0</span> 連</dd>
           </dl>
           <p class="goal" data-goal hidden></p>
-          <p class="bonus" data-bonus hidden></p>
         </div>
       </div>
       <p class="ads">【分類廣告】徵無人機駕駛，會噴水佳｜巷口雜貨店收舊報紙</p>
