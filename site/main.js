@@ -340,7 +340,7 @@
     if (mode === 'title' && !tutSeen()) return openTut(true); // 第一次玩先看教學
     if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > PAPER_LOCK)) startGame(); // 報紙拍下去之後才能再玩
   }
-  const PAPER_LOCK = 1500; // 報紙 1.0 秒拍下去，再等一下才能點
+  const PAPER_LOCK = 1500; // 報紙 1.1 秒拍下去，再等一下才能點
   function startGame() {
     game = G.createGame(seedFromUrl());
     resetFx();
@@ -395,6 +395,7 @@
       if (ev === 'hurt' && game.mode === 'play') shake(0.2, 2, 0.06); // 前兩下：小震、閃一下
       if (ev === 'crash') crashFx();
       if (ev === 'oops') oopsFx();
+      if (ev === 'busted') bustStart();
       if (ev === 'crash' || ev === 'clear' || ev === 'busted') {
         // 先讀目前存的最高分：同時開兩個分頁時，才不會用舊的數字比較，把高分蓋掉（S2）
         best = Math.max(best, readBest());
@@ -653,6 +654,11 @@
       canvas.style.transform = '';
       return;
     }
+    if (game.mode === 'busted' && bust.snap) {
+      drawBusted(game);
+      stage.classList.remove('aiming');
+      return;
+    }
     renderGame(game);
     drawFx();
     const aiming = mode === 'play' && (mouseInside || touchFiring);
@@ -706,7 +712,7 @@
   // ---------- 打擊感（12-08 試玩：最後一下要最有感覺；噴錯要看得出來） ----------
   const fx = {};
   function resetFx() {
-    Object.assign(fx, { stop: 0, shake: 0, amp: 0, flash: 0, oops: 0, warn: 0, warnText: '', fallAge: 0, bits: [] });
+    Object.assign(fx, { stop: 0, shake: 0, amp: 0, flash: 0, oops: 0, fallAge: 0, bits: [] });
   }
   resetFx();
   function shake(t, amp, flash = 0) {
@@ -729,11 +735,6 @@
   }
   function oopsFx() {
     fx.oops = 0.9;
-    const left = C.bustLimit - game.stats.oops;
-    if (left > 0 && left <= 2) {
-      fx.warn = 1.8;
-      fx.warnText = `再噴錯 ${left} 人就被抓！`;
-    }
   }
   function tickFx(dt) {
     dt = Math.min(dt, 0.1);
@@ -741,7 +742,6 @@
     fx.shake = Math.max(0, fx.shake - dt);
     fx.flash = Math.max(0, fx.flash - dt);
     fx.oops = Math.max(0, fx.oops - dt);
-    fx.warn = Math.max(0, fx.warn - dt);
     for (const b of fx.bits) {
       b.vy += 260 * dt;
       b.x += b.vx * dt;
@@ -771,19 +771,12 @@
       ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.7, fx.flash * 4)})`;
       ctx.fillRect(0, 0, W, H);
     }
-    if (fx.warn > 0 && Math.floor(fx.warn * 4) % 2 === 0) {
-      ctx.font = '11px GamePixelTC, sans-serif';
-      const w = ctx.measureText ? ctx.measureText(fx.warnText).width || 100 : 100;
-      const x = Math.round((W - w) / 2);
-      rect(x - 4, 22, w + 8, 15, 'rgba(160, 20, 20, 0.85)');
-      label(fx.warnText, x, 24, '#ffffff');
-    }
     const s = fx.shake > 0 ? fx.amp * Math.min(1, fx.shake * 3) : 0;
     const sx = s ? Math.round((Math.random() * 2 - 1) * s) : 0;
     const sy = s ? Math.round((Math.random() * 2 - 1) * s) : 0;
     canvas.style.transform = s ? `translate(${sx * scale}px, ${sy * scale}px)` : '';
   }
-  // 誤傷路人：血量下面一排 6 個小人，噴錯一個就變紅（E2）；剩 2 個以內一直閃
+  // 誤傷路人：血量下面一排 6 個小人，噴錯一個就變紅（E2）；剩 2 個以內一直閃（12-08：不另外跳文字提示）
   const OOPS_ICON = ['01110', '01110', '00100', '11111', '00100', '01010', '01010'];
   function drawOops(g) {
     const n = g.stats ? g.stats.oops : 0;
@@ -818,6 +811,73 @@
     ctx.restore();
   }
 
+  // ---------- 被抓動畫（E2，12-08 使用者要的）----------
+  // 遊戲畫面變成低畫素 → 拉遠：螢幕、坐在螢幕前的玩家、整個房間 → 警察破門而入 → 報紙
+  const BUST_SCR = { x: 81, y: 31, w: 14, h: 10 }; // 房間裡螢幕的位置（和報紙照片同一個構圖）
+  const DOOR_AT = 3.1; // 破門的時間（秒）
+  const bust = { snap: null, tiny: null, room: null, mid: null };
+  const SCR = BUST_SCR;
+  function newCanvas(w, h) {
+    if (!document.createElement) return null;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c.getContext ? c : null;
+  }
+  function bustStart() {
+    bust.snap = newCanvas(W, H);
+    if (!bust.snap) return;
+    bust.snap.getContext('2d').drawImage(canvas, 0, 0); // 被抓那一刻的遊戲畫面
+    bust.tiny = newCanvas(SCR.w, SCR.h); // 縮到螢幕那麼小：最後的低畫素樣子
+    const tc = bust.tiny.getContext('2d');
+    tc.imageSmoothingEnabled = true;
+    tc.drawImage(bust.snap, 0, 0, SCR.w, SCR.h);
+    bust.room = newCanvas(PHOTO_W, PHOTO_H);
+    bust.mid = newCanvas(W, H);
+    sfx('door', DOOR_AT);
+    sfx('siren', DOOR_AT + 0.25);
+  }
+  const ease = (e) => (e < 0.5 ? 2 * e * e : 1 - 2 * (1 - e) * (1 - e));
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  function drawBusted(g) {
+    const t = g.overTimer;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    if (t < 1) {
+      // 1. 畫素越來越粗，粗到和房間裡的小螢幕一樣
+      const e = clamp01(t / 0.8);
+      const w = Math.max(SCR.w, Math.round(W / Math.pow(W / SCR.w, e)));
+      const h = Math.round((w * H) / W);
+      const mc = bust.mid.getContext('2d');
+      mc.imageSmoothingEnabled = true;
+      mc.clearRect(0, 0, W, H);
+      mc.drawImage(bust.snap, 0, 0, w, h);
+      ctx.drawImage(bust.mid, 0, 0, w, h, 0, 0, W, H);
+      return;
+    }
+    // 2. 拉遠：從螢幕拉到整個房間（構圖和報紙照片一樣）
+    const rc = bust.room.getContext('2d');
+    rc.imageSmoothingEnabled = false;
+    bustRoom(rc, t >= DOOR_AT ? t - DOOR_AT : null, bust.tiny);
+    const e = ease(clamp01((t - 1) / 1.6));
+    const k0 = W / SCR.w; // 螢幕塞滿整個畫面
+    const k1 = W / PHOTO_W; // 整個房間
+    const k = k0 * Math.pow(k1 / k0, e);
+    // 對焦點從螢幕中間慢慢移到房間中間，一直放在畫面正中央
+    const fx0 = SCR.x + SCR.w / 2 + (PHOTO_W / 2 - SCR.x - SCR.w / 2) * e;
+    const fy0 = SCR.y + SCR.h / 2 + (PHOTO_H / 2 - SCR.y - SCR.h / 2) * e;
+    const cx = W / 2;
+    const cy = H / 2;
+    // 破門那一下畫面震動
+    const quake = t > DOOR_AT && t < DOOR_AT + 0.35 ? Math.round((Math.random() * 2 - 1) * 4) : 0;
+    ctx.drawImage(bust.room, Math.round(cx - fx0 * k) + quake, Math.round(cy - fy0 * k) - quake, PHOTO_W * k, PHOTO_H * k);
+    if (t > DOOR_AT && t < DOOR_AT + 0.08) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (t > DOOR_AT && t < DOOR_AT + 0.9) label('砰！', 8 + quake, 18, '#f8e040', 24);
+  }
   // ---------- 結局報紙（E3～E5） ----------
   // 報紙標題（換行符號是標題換行的地方）、副標、照片說明。墜毀結局照最後撞到的東西，每一種都有自己的標題。
   const ENDINGS = {
@@ -991,10 +1051,16 @@
 
   // 被抓：警察破門而入，玩家在電腦前嚇得轉過頭
   function photoBusted(pctx) {
+    bustRoom(pctx, 10, null); // 報紙照片：破門之後的樣子
+  }
+  // 被抓的房間（報紙照片和被抓動畫共用同一個構圖，104×78）。
+  // a：破門後過了幾秒（null＝還沒破門）；screen：螢幕上要顯示的畫面（null＝畫一台無人機）
+  function bustRoom(pctx, a, screen) {
     const r = (x, y, w, h, c) => {
       pctx.fillStyle = c;
-      pctx.fillRect(x, y, w, h);
+      pctx.fillRect(Math.round(x), Math.round(y), w, h);
     };
+    const open = a !== null;
     r(0, 0, PHOTO_W, 58, '#b8a888'); // 牆
     r(0, 58, PHOTO_W, 20, '#7a5a40'); // 地板
     for (let x = 0; x < PHOTO_W; x += 13) r(x, 58, 1, 20, '#6a4c36');
@@ -1005,36 +1071,67 @@
     r(40, 10, 12, 16, '#d84838'); // 牆上的海報
     r(42, 13, 8, 2, '#f8f0e0');
     r(42, 17, 6, 1, '#f8f0e0');
-    // 門框和被撞開的門
-    r(2, 6, 28, 52, '#2a1c14');
-    r(5, 9, 22, 49, '#f8e8b0'); // 門外的光
-    pctx.fillStyle = 'rgba(248, 232, 176, 0.35)';
-    pctx.beginPath();
-    pctx.moveTo(27, 9);
-    pctx.lineTo(60, 78);
-    pctx.lineTo(5, 78);
-    pctx.lineTo(5, 58);
-    pctx.fill();
-    r(26, 14, 6, 44, '#8a5a30'); // 撞開的門板（斜開）
-    r(27, 15, 4, 42, '#a8743c');
-    r(29, 34, 2, 2, '#e8c040');
-    for (const [x, y] of [[32, 60], [36, 64], [24, 66], [40, 62]]) r(x, y, 3, 1, '#a8743c'); // 木屑
-    S.drawSprite(pctx, S.POLICE, 8, 38, { outline: true, light: 1, flip: true });
-    S.drawSprite(pctx, S.POLICE, 18, 40, { outline: true, light: 1, flip: true });
+    r(2, 6, 28, 52, '#2a1c14'); // 門框
+    if (!open) {
+      r(5, 9, 22, 49, '#8a5a30'); // 關著的門
+      r(6, 10, 20, 47, '#a8743c');
+      r(22, 34, 2, 2, '#e8c040');
+    } else {
+      r(5, 9, 22, 49, '#f8e8b0'); // 門外的光
+      pctx.fillStyle = 'rgba(248, 232, 176, 0.35)';
+      pctx.beginPath();
+      pctx.moveTo(27, 9);
+      pctx.lineTo(60, 78);
+      pctx.lineTo(5, 78);
+      pctx.lineTo(5, 58);
+      pctx.fill();
+      r(26, 14, 6, 44, '#8a5a30'); // 撞開的門板（斜開）
+      r(27, 15, 4, 42, '#a8743c');
+      r(29, 34, 2, 2, '#e8c040');
+      // 木屑：剛破門時從門口噴出來，落到地上
+      const k = Math.min(a, 0.5) / 0.5;
+      for (const [x, y] of [[32, 60], [36, 64], [24, 66], [40, 62]]) r(27 + (x - 27) * k, 36 + (y - 36) * k - 14 * Math.sin(k * Math.PI), 3, 1, '#a8743c');
+      // 警察衝進來（從門外跑到照片上的位置）
+      for (const [delay, toX, y] of [[0.3, 8, 38], [0.1, 18, 40]]) {
+        if (a < delay) continue;
+        const p = clamp01((a - delay) / 0.45);
+        S.drawSprite(pctx, S.POLICE, -10 + (toX + 10) * p, y - (p < 1 ? Math.floor(a * 12) % 2 : 0), { outline: true, light: 1, flip: true });
+      }
+    }
     // 桌子、螢幕、椅子和玩家
     r(64, 44, 36, 3, '#5a3a24');
     r(66, 47, 2, 11, '#5a3a24');
     r(96, 47, 2, 11, '#5a3a24');
     r(80, 30, 16, 12, '#202028');
-    r(81, 31, 14, 10, '#78c8f0');
-    S.drawSprite(pctx, S.DRONE[0], 81, 33, { light: 1 });
+    const drawScreen = () => {
+      if (screen) pctx.drawImage(screen, BUST_SCR.x, BUST_SCR.y);
+      else {
+        r(81, 31, 14, 10, '#78c8f0');
+        S.drawSprite(pctx, S.DRONE[0], 81, 33, { light: 1 });
+      }
+    };
+    drawScreen();
     r(87, 42, 2, 2, '#202028');
     r(66, 50, 12, 3, '#303040'); // 椅子
     r(70, 53, 2, 5, '#303040');
-    S.drawSprite(pctx, S.GAMER, 66, 37, { outline: true, light: 1 });
-    r(64, 28, 2, 6, '#e83030'); // 驚嘆號
-    r(64, 35, 2, 2, '#e83030');
-    r(77, 39, 1, 2, '#9ce8ff'); // 冷汗
+    if (!open) {
+      // 房間沒開燈，只有螢幕亮著；玩家面向螢幕，玩得很專心
+      pctx.fillStyle = 'rgba(16, 16, 40, 0.5)';
+      pctx.fillRect(0, 0, PHOTO_W, PHOTO_H);
+      drawScreen();
+      pctx.fillStyle = 'rgba(140, 210, 250, 0.07)';
+      pctx.fillRect(70, 24, 34, 36);
+      const bob = Math.floor((a === null ? performance.now() / 250 : 0)) % 2;
+      S.drawSprite(pctx, S.GAMER_PLAY, 66, 37 + bob, { outline: true, light: 0.8 });
+      return;
+    }
+    // 破門：玩家嚇到轉頭、跳一下
+    S.drawSprite(pctx, S.GAMER, 66, 37 - (a < 0.3 ? 3 : 0), { outline: true, light: 1 });
+    if (a > 0.15) {
+      r(64, 28, 2, 6, '#e83030'); // 驚嘆號
+      r(64, 35, 2, 2, '#e83030');
+      r(77, 39, 1, 2, '#9ce8ff'); // 冷汗
+    }
   }
 
   // 報紙上的日期：今天
@@ -1076,7 +1173,7 @@
       if (over) over.classList.add('slam');
     }
     sfx('flutter');
-    sfx('paper', 1.01); // 拍下去的那一下（動畫 78% ≈ 1.01 秒）
+    sfx('paper', 1.12); // 拍下去的那一下（動畫 80% ≈ 1.12 秒）
   }
 
   // ---------- 音效（B）：用程式產生的古早味電子音，沒有版權問題 ----------
@@ -1132,7 +1229,9 @@
     hurt: (a, t) => { noise(a, t, 0.18, 0.2, 700); tone(a, t, 180, 0.18, 'square', 0.06, 80); }, // 撞到
     crash: (a, t) => { noise(a, t, 0.35, 0.5, 900); tone(a, t, 90, 0.3, 'square', 0.12, 40); tone(a, t + 0.2, 900, 0.8, 'triangle', 0.08, 60); noise(a, t + 1, 0.4, 0.3, 500); }, // 墜落：碰！咻～碰
     clear: (a, t) => [523, 659, 784, 1047].forEach((f, i) => tone(a, t + i * 0.13, f, i === 3 ? 0.4 : 0.12, 'square', 0.06)), // 通關：小號角
-    busted: (a, t) => { for (let i = 0; i < 4; i++) tone(a, t + i * 0.25, i % 2 ? 660 : 880, 0.24, 'square', 0.05); }, // 警笛
+    busted: (a, t) => [880, 660, 440, 220].forEach((f, i) => tone(a, t + i * 0.12, f, 0.1, 'square', 0.05)), // 被抓：畫面變糊「嗶嗶嗶嗶」往下
+    door: (a, t) => { noise(a, t, 0.3, 0.6, 600); tone(a, t, 70, 0.25, 'square', 0.15, 35); }, // 破門：砰！
+    siren: (a, t) => { for (let i = 0; i < 4; i++) tone(a, t + i * 0.25, i % 2 ? 660 : 880, 0.24, 'square', 0.05); }, // 警笛
     flutter: (a, t) => { for (let i = 0; i < 5; i++) noise(a, t + i * 0.2, 0.12, 0.05, 1800 + (i % 2) * 900); }, // 報紙飄下來：沙沙
     paper: (a, t) => { noise(a, t, 0.18, 0.45, 2200); tone(a, t, 140, 0.16, 'square', 0.12, 60); }, // 報紙拍下去：啪！
   };
@@ -1347,5 +1446,5 @@
   S.loadFont().then(() => requestAnimationFrame(frame));
 
   // 自動測試用：讀取目前狀態。
-  window.__drone = { get mode() { return mode; }, get game() { return game; }, get best() { return best; }, paper: (ending) => showPaper({ ...game, ending }) };
+  window.__drone = { get bust() { return bust; }, get mode() { return mode; }, get game() { return game; }, get best() { return best; }, paper: (ending) => showPaper({ ...game, ending }) };
 })();

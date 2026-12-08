@@ -1062,7 +1062,7 @@ test('E1 通關後撞到東西不扣血、水不算分', () => {
   assert.equal(p.state, 'smoking');
 });
 
-test('E2 噴錯 6 個路人：當下被抓，1.5 秒後結束；5 個還不會', () => {
+test('E2 噴錯 6 個路人：當下被抓，播完被抓動畫（C.bustScene 秒）後結束；5 個還不會', () => {
   const s = quiet();
   s.score = 1000;
   const ws = [];
@@ -1077,7 +1077,9 @@ test('E2 噴錯 6 個路人：當下被抓，1.5 秒後結束；5 個還不會',
   assert.equal(s.mode, 'busted');
   assert.deepEqual(s.ending, { kind: 'busted' });
   assert.ok(s.events.includes('busted'));
-  run(s, idle(), 1.4);
+  run(s, idle(), C.bustScene - 0.4);
+  assert.equal(s.mode, 'busted', '動畫還在播');
+  run(s, idle(), 0.3);
   assert.equal(s.mode, 'over');
 });
 

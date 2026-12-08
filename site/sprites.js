@@ -1008,10 +1008,27 @@
     '...oooooo.',
   ]);
 
+  // 玩家側面：面向右邊的螢幕，專心在玩（被抓動畫破門前，E2）
+  const GAMER_PLAY = sprite([
+    '.kkkkkk...',
+    'kkkkkkkk..',
+    'kkkkkkkkk.',
+    'kkkkksss..',
+    'kkkksses..',
+    '.kkkssss..',
+    '...ssss...',
+    '....ss....',
+    '..oooooo..',
+    '.oooooooo.',
+    '.ooooooss.',
+    '.oooooo.ss',
+    '..oooooo..',
+  ]);
+
   const api = {
     THEMES, COLORS, DRONE, PEOPLE, BIRDS, WALKER, STOPPER, ANGRY, SIGN_TEXTS, SIGN_STYLES,
     drawSprite, person, passerby, squatter, DOG, CHESS_TABLE, BUS_STOP, RING, BAT, mixTheme, setAmbient, loadFont, drawVerticalText, signSize, drawSignBoard,
-    drawStreet, drawSignal, drawTree, drawCrane, drawSignBuilding, drawSignColumn, drawCoo, drawScooter, drawMailbox, draw101, shade, BROKEN_DRONE, POLICE, GAMER,
+    drawStreet, drawSignal, drawTree, drawCrane, drawSignBuilding, drawSignColumn, drawCoo, drawScooter, drawMailbox, draw101, shade, BROKEN_DRONE, POLICE, GAMER, GAMER_PLAY,
   };
   root.Sprites = api;
 })(this);
