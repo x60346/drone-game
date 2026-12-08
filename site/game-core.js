@@ -33,6 +33,8 @@
     fleeSpeed: 70,
     shield: 0.5, // 剛被打中的人擋住後面的水多久（秒），按住連射時不會一下子掃過好幾個人
     hitScore: 100, // T2
+    comboWindow: 3, // A1：上一個噴中後幾秒內再噴中，連擊才接得上
+    comboMax: 5, // A1：倍率最高 ×5
     weaveAmp: 8, // S 型走的人在三排之間來回
     // 鳥：麻雀小、快、三隻一群；珠頸斑鳩大、慢、會叫「咕、固、菇」（對話框）
     sparrow: { w: 8, h: 6, extra: 55, wave: 3, waveSpeed: 6 },
@@ -110,6 +112,16 @@
     return Math.min(1, time / 180);
   }
 
+  // A1：連擊倍率
+  function comboMul(s) {
+    return Math.min(C.comboMax, Math.max(1, s.combo.count));
+  }
+  function breakCombo(s) {
+    if (s.combo.count >= 2) s.events.push('comboBreak');
+    s.combo.count = 0;
+    s.combo.timer = 0;
+  }
+
   function createGame(seed = Date.now()) {
     return {
       random: makeRandom(seed),
@@ -132,7 +144,8 @@
       nextObstacleAt: 200,
       nextBirdIn: 3, // 鳥用時間決定
       overTimer: 0,
-      stats: { seen: 0, hit: 0, oops: 0 }, // E4：出現過幾個抽菸的人、噴中幾個、噴錯幾個
+      stats: { seen: 0, hit: 0, oops: 0, maxCombo: 0 }, // E4：出現過幾個抽菸的人、噴中幾個、噴錯幾個；A3：最高連擊
+      combo: { count: 0, timer: 0 }, // A1：連擊數、還剩幾秒接得上
       ending: null, // E3：怎麼結束的 { kind: 'clear' | 'busted' | 'crash', cause }
       bonus: 0, // 通關時剩下的血換成的分數
       lastHit: null, // 最後一次撞到什麼（墜毀結局用）
@@ -504,6 +517,7 @@
         p.state = 'wet';
         p.wetT = 0;
         s.score = Math.max(0, s.score - C.penalty); // P1：最低 0 分
+        breakCombo(s); // A1：噴錯人，連擊歸零
         s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '-' + C.penalty, bad: true });
         s.stats.oops += 1;
         s.events.push('oops');
@@ -516,8 +530,13 @@
         const p = best.target;
         p.state = 'fleeing';
         p.hitT = 0;
-        s.score += C.hitScore;
-        s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '+' + C.hitScore });
+        // A1：連擊倍率：連續噴中第 n 個是 ×n（最多 ×5）
+        s.combo.count += 1;
+        s.combo.timer = C.comboWindow;
+        s.stats.maxCombo = Math.max(s.stats.maxCombo, s.combo.count);
+        const pts = C.hitScore * comboMul(s);
+        s.score += pts;
+        s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '+' + pts });
         s.stats.hit += 1;
         s.events.push('hit');
       }
@@ -636,6 +655,10 @@
     const scroll = C.baseScroll * speedMul(s.time);
     const move = scroll * DT;
     s.time += DT;
+    if (s.combo.timer > 0) {
+      s.combo.timer = Math.max(0, s.combo.timer - DT);
+      if (s.combo.timer === 0) breakCombo(s); // A1：太久沒噴中，連擊斷掉
+    }
     s.scrollX += move;
     const d = s.drone;
 
@@ -728,6 +751,7 @@
         s.hp -= 1;
         s.inv = C.invincible;
         s.events.push('hurt');
+        breakCombo(s); // A1：撞到東西，連擊歸零
         if (s.hp <= 0) {
           s.mode = 'falling';
           s.ending = { kind: 'crash', cause }; // E3：照撞到的東西決定墜毀結局
@@ -761,7 +785,7 @@
 
   const api = {
     W, H, GROUND_Y, LANES, WALK_TOP, SKY_BOTTOM, DT, C, BIRD_TYPES, phaseAt, phaseMix, OBSTACLE_TYPES, COO_TEXT, SIGN_TEXTS, SIGN_W,
-    createGame, step, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
+    createGame, step, comboMul, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GameCore = api;

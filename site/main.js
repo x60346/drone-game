@@ -392,6 +392,10 @@
 
   function handleEvents() {
     for (const ev of game.events) {
+      if (ev === 'hit') {
+        hitPitch = G.comboMul(game); // A2：連擊越高，叮咚越高音
+        if (game.combo.count >= 2) fx.comboPulse = 0.2;
+      }
       if (SOUNDS[ev]) sfx(ev);
       if (ev === 'hurt' && game.mode === 'play') shake(0.2, 2, 0.06); // 前兩下：小震、閃一下
       if (ev === 'crash') crashFx();
@@ -434,8 +438,23 @@
   const FONT = {
     0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111',
     4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001010010010',
-    8: '111101111101111', 9: '111101111001111', '+': '000010111010000', '-': '000000111000000',
+    8: '111101111101111', 9: '111101111001111', '+': '000010111010000', '-': '000000111000000', x: '000101010101000',
   };
+  // 放大的點陣字（連擊倍率用）
+  function bigText(str, x, y, color, k) {
+    let cx = Math.round(x);
+    for (const ch of String(str)) {
+      const g = FONT[ch];
+      if (g) {
+        for (let i = 0; i < 15; i++) {
+          if (g[i] !== '1') continue;
+          rect(cx + (i % 3) * k + 1, y + Math.floor(i / 3) * k + 1, k, k, PAL.textShade);
+          rect(cx + (i % 3) * k, y + Math.floor(i / 3) * k, k, k, color);
+        }
+      }
+      cx += 4 * k;
+    }
+  }
   function text(str, x, y, color) {
     let cx = Math.round(x);
     for (const ch of String(str)) {
@@ -708,13 +727,14 @@
     drawOops(g);
     const sc = String(g.score);
     text(sc, W - 4 - sc.length * 4, 4, PAL.text); // S1
+    drawCombo(g);
   }
 
 
   // ---------- 打擊感（12-08 試玩：最後一下要最有感覺；噴錯要看得出來） ----------
   const fx = {};
   function resetFx() {
-    Object.assign(fx, { stop: 0, shake: 0, amp: 0, flash: 0, oops: 0, fallAge: 0, bits: [] });
+    Object.assign(fx, { stop: 0, shake: 0, amp: 0, flash: 0, oops: 0, comboPulse: 0, fallAge: 0, bits: [] });
   }
   resetFx();
   function shake(t, amp, flash = 0) {
@@ -744,6 +764,7 @@
     fx.shake = Math.max(0, fx.shake - dt);
     fx.flash = Math.max(0, fx.flash - dt);
     fx.oops = Math.max(0, fx.oops - dt);
+    fx.comboPulse = Math.max(0, fx.comboPulse - dt);
     for (const b of fx.bits) {
       b.vy += 260 * dt;
       b.x += b.vx * dt;
@@ -778,6 +799,23 @@
     const sy = s ? Math.round((Math.random() * 2 - 1) * s) : 0;
     canvas.style.transform = s ? `translate(${sx * scale}px, ${sy * scale}px)` : '';
   }
+  // A2：連擊倍率：分數下面大大的「x3」，下面一條時間條，快斷掉時閃
+  const COMBO_COLORS = ['#ffffff', '#ffffff', '#f8e040', '#f8b030', '#f87830', '#ff4040'];
+  function drawCombo(g) {
+    if (!g.combo || g.combo.count < 2) return;
+    const mul = G.comboMul(g);
+    const k = fx.comboPulse > 0 ? 3 : 2;
+    const str = 'x' + mul;
+    const w = str.length * 4 * k;
+    const left = g.combo.timer / C.comboWindow;
+    if (left < 0.3 && Math.floor(performance.now() / 100) % 2 === 0) return; // 快斷了：閃
+    bigText(str, W - 4 - w, 12, COMBO_COLORS[mul], k);
+    const bw = 22;
+    rect(W - 4 - bw, 12 + 6 * k, bw, 2, 'rgba(32, 48, 72, 0.6)');
+    rect(W - 4 - bw, 12 + 6 * k, Math.max(1, Math.round(bw * left)), 2, COMBO_COLORS[mul]);
+    if (g.combo.count > mul) text(String(g.combo.count), W - 4 - bw - 2 - String(g.combo.count).length * 4, 12 + 6 * k - 2, PAL.text); // 超過 5 連還是記著幾連
+  }
+
   // 誤傷路人：血量下面一排 6 個小人，噴錯一個就變紅（E2）；剩 2 個以內一直閃（12-08：不另外跳文字提示）
   const OOPS_ICON = ['01110', '01110', '00100', '11111', '00100', '01010', '01010'];
   function drawOops(g) {
@@ -1142,6 +1180,17 @@
     return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 星期${'日一二三四五六'[d.getDay()]}`;
   }
   const $ = (sel) => document.querySelector(sel);
+  // B：分數決定登在哪一版（門檻先猜，試玩後再調：一局大約出現 110 個抽菸的人）
+  const PAGES = [
+    { min: 25000, tier: 'extra', label: '號外！', name: '號外' },
+    { min: 10000, tier: 'front', label: 'A1 頭版', name: '頭版' },
+    { min: 3000, tier: 'society', label: 'A8 社會版', name: '社會版' },
+    { min: 0, tier: 'local', label: 'B6 地方版', name: '地方版' },
+  ];
+  function pageFor(score) {
+    const i = PAGES.findIndex((p) => score >= p.min);
+    return { ...PAGES[i], next: i > 0 ? PAGES[i - 1] : null };
+  }
   function showPaper(g) {
     const t = endingText(g.ending);
     const set = (sel, v) => {
@@ -1155,6 +1204,14 @@
     set('[data-score]', g.score);
     set('[data-hits]', `${g.stats.hit}／${g.stats.seen}`);
     set('[data-oops]', g.stats.oops);
+    set('[data-combo]', g.stats.maxCombo || 0);
+    const page = pageFor(g.score);
+    set('[data-page]', page.label);
+    const goal = $('[data-goal]');
+    if (goal) {
+      goal.hidden = !page.next;
+      goal.textContent = page.next ? `再 ${(page.next.min - g.score).toLocaleString()} 分就能登上${page.next.name}` : '';
+    }
     const bonus = $('[data-bonus]');
     if (bonus) {
       bonus.hidden = !g.bonus;
@@ -1166,6 +1223,7 @@
       draw(); // 照片是借遊戲畫面畫的，畫完把遊戲畫面畫回來
     }
     const paper = document.getElementById('paper');
+    if (paper && paper.dataset) paper.dataset.tier = page.tier;
     if (paper) {
       const over = document.getElementById('over');
       paper.classList.remove('fly');
@@ -1225,7 +1283,8 @@
   }
   const SOUNDS = {
     shoot: (a, t) => noise(a, t, 0.05, 0.03, 3000), // 噴水：很小聲的「噓」
-    hit: (a, t) => { tone(a, t, 988, 0.07); tone(a, t + 0.07, 1319, 0.12); }, // 噴中：叮咚
+    hit: (a, t) => { const k = Math.pow(2, (hitPitch - 1) / 6); tone(a, t, 988 * k, 0.07); tone(a, t + 0.07, 1319 * k, 0.12); }, // 噴中：叮咚（連擊越高越高音）
+    comboBreak: (a, t) => { tone(a, t, 520, 0.08, 'square', 0.04); tone(a, t + 0.08, 330, 0.14, 'square', 0.04); }, // 連擊斷掉
     oops: (a, t) => { tone(a, t, 330, 0.12, 'sawtooth', 0.05, 220); tone(a, t + 0.12, 220, 0.2, 'sawtooth', 0.05, 150); }, // 噴錯：噗噗
     pop: (a, t) => noise(a, t, 0.12, 0.08, 1200), // 煙圈散掉
     hurt: (a, t) => { noise(a, t, 0.18, 0.2, 700); tone(a, t, 180, 0.18, 'square', 0.06, 80); }, // 撞到
@@ -1237,6 +1296,7 @@
     flutter: (a, t) => { for (let i = 0; i < 4; i++) noise(a, t + i * 0.2, 0.12, 0.05, 1800 + (i % 2) * 900); }, // 報紙飄下來：沙沙
     paper: (a, t) => { noise(a, t, 0.18, 0.45, 2200); tone(a, t, 140, 0.16, 'square', 0.12, 60); }, // 報紙拍下去：啪！
   };
+  let hitPitch = 1;
   function sfx(name, delay = 0) {
     const a = audio();
     if (!a) return;

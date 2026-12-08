@@ -487,3 +487,17 @@ test('E5 被抓：報紙寫被抓的標題；報紙拍下去（1.3 秒）之前�
   t.key('keydown', 'Space');
   assert.equal(t.api.mode, 'play');
 });
+
+test('B 報紙版面看分數：寫出登在哪一版、還差幾分上更大的版、最高連擊', async () => {
+  const t = await started();
+  await endGame(t, (g) => {
+    g.score = 3500;
+    g.stats = { seen: 20, hit: 12, oops: 6, maxCombo: 7 };
+    g.mode = 'busted';
+    g.ending = { kind: 'busted' };
+  });
+  assert.equal(t.others['[data-page]'].textContent, 'A8 社會版');
+  assert.equal(t.others['[data-goal]'].hidden, false);
+  assert.equal(t.others['[data-goal]'].textContent, `再 ${(6500).toLocaleString()} 分就能登上頭版`);
+  assert.equal(t.others['[data-combo]'].textContent, 7);
+});

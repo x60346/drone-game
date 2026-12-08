@@ -1115,3 +1115,58 @@ test('E4 記下出現過幾個抽菸的人（進到畫面才算）、噴中幾�
   run(s, idle(), 0.3);
   assert.equal(s.stats.hit, 1);
 });
+
+// ---------- A：連擊倍率（try/combo-rank） ----------
+function hitOne(s, x) {
+  const p = smokerAt(s, x);
+  shootAt(s, x + 4, GROUND_Y - C.smokerH - 10);
+  run(s, idle(), 0.2);
+  return p;
+}
+
+test('A1 連續噴中：第 n 個 ×n，最多 ×5；記下最高連擊', () => {
+  const s = quiet();
+  s.hp = 1e9;
+  const gains = [];
+  for (let i = 0; i < 6; i++) {
+    const before = s.score;
+    hitOne(s, 40 + i * 30);
+    gains.push(s.score - before);
+  }
+  assert.deepEqual(gains, [100, 200, 300, 400, 500, 500]);
+  assert.equal(s.stats.maxCombo, 6);
+  assert.equal(s.popups.at(-1).text, '+500');
+});
+
+test('A1 超過 3 秒沒噴中，連擊斷掉，下一個回到 ×1', () => {
+  const s = quiet();
+  s.hp = 1e9;
+  hitOne(s, 60);
+  hitOne(s, 100);
+  run(s, idle(), C.comboWindow - 0.3);
+  assert.equal(s.combo.count, 2, '還在時間內');
+  run(s, idle(), 0.5);
+  assert.equal(s.combo.count, 0);
+  assert.ok(s.events.includes('comboBreak'));
+  const before = s.score;
+  hitOne(s, 140);
+  assert.equal(s.score - before, C.hitScore);
+});
+
+test('A1 噴錯路人、撞到東西，連擊歸零', () => {
+  const s = quiet();
+  s.hp = 1e9;
+  hitOne(s, 60);
+  hitOne(s, 100);
+  const w = walkerAt(s, 'queue', 150);
+  shootAt(s, w.x + 4, GROUND_Y - C.smokerH - 10);
+  run(s, idle(), 0.2);
+  assert.equal(s.combo.count, 0, '噴錯人');
+  hitOne(s, 60);
+  hitOne(s, 100);
+  s.inv = 0;
+  s.drone = { x: 100, y: 80, vy: 0 };
+  treeAt(s, 106, 60);
+  G.step(s, idle());
+  assert.equal(s.combo.count, 0, '撞到樹');
+});
