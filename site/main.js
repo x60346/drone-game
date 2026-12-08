@@ -517,6 +517,7 @@
 
   function drawSmoker(p) {
     const fleeing = p.state === 'fleeing';
+    if (p.look === 4) return drawBiker(p, fleeing);
     const pose = (p.move === 'stand' || p.waiting) && !fleeing ? 'stand' : Math.floor(p.age * (fleeing ? 8 : 4)) % 2 ? 'walkA' : 'walkB';
     const flip = fleeing || p.walk > 0 || p.face > 0; // 預設面向左；往右走、面向右站、跑走時轉身
     const h = p.h || C.smokerH;
@@ -570,8 +571,51 @@
   }
 
   // 不抽菸的路人（P1、P3）：沒有菸、沒有煙；被噴到就變淡、停在原地滴水
+  // 8+9 飆車族：機車往右衝（從後面上來），車底霓虹燈一閃一閃；嘴上叼著菸
+  function drawBiker(p, fleeing) {
+    const flip = fleeing || p.walk > 0;
+    if (!fleeing) {
+      shadow(p.x + 3, p.y + p.h);
+      ctx.globalAlpha = 0.35 + 0.2 * (Math.floor(p.age * 8) % 2);
+      rect(p.x + 1, p.y + p.h - 1, 14, 2, Math.floor(p.age * 4) % 2 ? '#40f0ff' : '#ff40e0'); // 霓虹燈照在地上
+      ctx.globalAlpha = 1;
+    }
+    ctx.globalAlpha = fleeing ? 0.4 : 1;
+    S.drawSprite(ctx, S.biker(fleeing), p.x, p.y + (Math.floor(p.age * 14) % 2 ? 0 : 1), { flip, outline: !fleeing });
+    ctx.globalAlpha = 1;
+    if (fleeing) return S.drawSprite(ctx, S.ANGRY, p.x + 6, p.y - 7);
+    for (let i = 1; i <= 3; i++) rect(flip ? p.x - i * 4 : p.x + 16 + i * 4, p.y + 9 + (i % 2), 2, 1, 'rgba(255,255,255,0.6)'); // 速度線
+    // 菸頭在嘴邊，煙往後飄
+    const ex = flip ? p.x + 15 : p.x;
+    const ey = p.y + 3;
+    if (T.glow > 0) {
+      ctx.globalAlpha = 0.5 * T.glow;
+      rect(ex - 1, ey - 1, 3, 3, '#ffa040');
+      ctx.globalAlpha = 1;
+    }
+    rect(ex, ey, 1, 1, Math.floor(p.age * 3) % 2 ? '#ff3818' : '#ffb030');
+    for (let i = 0; i < 3; i++) {
+      const ph = (p.age * 1.4 + i / 3) % 1;
+      const sx = ex + (flip ? -1 : 1) * Math.round(ph * 14) - 1;
+      const sy = ey - 2 - Math.round(ph * 6);
+      ctx.globalAlpha = ph < 0.7 ? 1 : (1 - ph) * 3;
+      rect(sx - 1, sy - 1, 4, 4, PAL.smokeEdge);
+      rect(sx, sy, 2, 2, PAL.smoke);
+      ctx.globalAlpha = 1;
+    }
+  }
+
   function drawWalker(p, g) {
     const wet = p.state === 'wet';
+    if (p.kind === 'delivery') {
+      // 外送機車：往右騎（從後面追上來）
+      shadow(p.x + 3, p.y + p.h);
+      ctx.globalAlpha = wet ? 0.55 : 1;
+      S.drawSprite(ctx, S.delivery(p.look), p.x, p.y + (!wet && Math.floor(p.age * 12) % 2 ? 0 : 1), { flip: p.walk > 0, outline: !wet });
+      ctx.globalAlpha = 1;
+      if (!wet) for (let i = 1; i <= 3; i++) rect(p.x - i * 4, p.y + 9 + (i % 2), 2, 1, 'rgba(255,255,255,0.6)'); // 速度線
+      return;
+    }
     const h = p.h || C.smokerH;
     const moving = p.walk && !wet && !p.waiting && !(p.sniff > 0);
     const legs = moving ? (Math.floor(p.age * (p.rush || p.kind === 'jogger' ? 10 : 4)) % 2 ? 'walkA' : 'walkB') : 'stand';
@@ -596,6 +640,7 @@
       if (p.sniff > 0 && !wet) rect(dx + (dir < 0 ? -2 : 9), feet - 2, 1, 1, '#ffffff'); // 聞地上
     }
     ctx.globalAlpha = 1;
+    if (p.shout > 0 && !wet) S.drawCoo(ctx, p.x - 14, p.y - 22, Math.min(1, p.shout * 3), '企鵝'); // 對夜鷺喊
     if (p.kind === 'student' && p.rush && !wet && moving) {
       // 加快腳步：腳後跟揚起小灰塵
       const bx = flip ? p.x - 3 : p.x + 9;
@@ -614,7 +659,9 @@
 
   function drawProp(o) {
     if (o.type === 'chess') S.drawSprite(ctx, S.CHESS_TABLE, o.x, G.LANES[1] - 10);
+    if (o.type === 'hotpot') S.drawSprite(ctx, S.HOTPOT_TABLE, o.x, G.LANES[1] - 14);
     if (o.type === 'bus') S.drawSprite(ctx, S.BUS_STOP, o.x, G.LANES[1] - 24);
+    if (o.type === 'stall') S.drawStall(ctx, o.x, G.LANES[1] - 24);
   }
 
   function drawObstacle(o, time) {
@@ -626,7 +673,12 @@
       return;
     }
     if (o.type === 'sparrow') return S.drawSprite(ctx, S.BIRDS.sparrow.frames[Math.floor(o.age * 8) % 2], o.x, o.y, { outline: true });
-    if (o.type === 'bat') return S.drawSprite(ctx, S.BAT[Math.floor(o.age * 10) % 2], o.x, o.y, { outline: true });
+    if (o.type === 'nheron') {
+      // 站著：像企鵝，前排的路邊；飛起來：翅膀上下拍（飛起來才會撞，所以這時才有外框）
+      if (o.state === 'fly') return S.drawSprite(ctx, S.NHERON.fly[Math.floor(o.age * 8) % 2], o.x, o.y, { outline: true, light: 1 });
+      const hop = o.state === 'shout' && Math.floor(o.t * 10) % 2 ? -1 : 0; // 被喊的時候嚇一跳
+      return S.drawSprite(ctx, S.NHERON.stand, o.x, o.y + hop, { outline: true, light: 1 });
+    }
     if (o.type === 'dove') return S.drawSprite(ctx, S.BIRDS.dove.frames[Math.floor(o.age * 4) % 2], o.x, o.y, { outline: true });
     if (o.type === 'coo') return S.drawCoo(ctx, o.x, o.y, Math.min(1, o.life * 2), o.text);
     if (o.type === 'light') return S.drawSignal(ctx, o.x, o.top, time, T);
@@ -701,8 +753,10 @@
     }
   }
 
+  const NIGHT_RIM = '#cfc6b0';
   function draw() {
     ctx.imageSmoothingEnabled = false;
+    S.setOutline(null);
     if (mode === 'title') {
       T = S.THEMES.day;
       S.setAmbient(1);
@@ -730,6 +784,7 @@
     const mix = G.phaseMix(g.time);
     T = opts.theme || S.mixTheme(mix.from, mix.to, mix.t);
     S.setAmbient(T.people);
+    S.setOutline(T.glow >= 0.6 ? NIGHT_RIM : null); // 12-08 色彩辨識：夜晚外框改淡色
     S.drawStreet(ctx, g.scrollX, T);
     for (const o of g.obstacles) if (o.type === 'sign') S.drawSignBuilding(ctx, o.x, T);
     if (!opts.photo) drawSpeedLines(g);
@@ -993,7 +1048,7 @@
       sparrow: { head: '麻雀群起\n圍毆無人機', sub: '目擊者：牠們早有預謀', cap: '麻雀們勝利合影' },
       dove: { head: '咕咕咕！\n斑鳩勝出', sub: '斑鳩發表勝選感言：「咕、固、菇」', cap: '斑鳩站上戰利品' },
       coo: { head: '被一句「咕」\n擊落', sub: '史上最有殺傷力的鳥叫聲', cap: '事發現場' },
-      bat: { head: '夜空黑影相撞', sub: '蝙蝠：我有雷達，它沒有', cap: '夜間墜落現場' },
+      nheron: { head: '「企鵝」起飛\n撞落無人機', sub: '路人：我就說牠是企鵝', cap: '夜鷺與無人機' },
       ring: { head: '阿伯一口煙圈\n套走無人機', sub: '阿伯：這招我練了三十年', cap: '阿伯與他的戰利品' },
     },
   };
@@ -1116,8 +1171,8 @@
       } else if (cause === 'coo') {
         S.drawCoo(ctx, 96, GY - 32, 1, '咕');
         S.drawSprite(ctx, S.BIRDS.dove.frames[1], 124, GY - 31, { outline: true, light: 1 });
-      } else if (cause === 'bat') {
-        S.drawSprite(ctx, S.BAT[0], 124, GY - 30, { outline: true, light: 1 });
+      } else if (cause === 'nheron') {
+        S.drawSprite(ctx, S.NHERON.stand, 124, GY - 10, { outline: true, light: 1 });
       }
     });
   }
@@ -1357,6 +1412,7 @@
     comboBreak: (a, t) => { tone(a, t, 520, 0.08, 'square', 0.04); tone(a, t + 0.08, 330, 0.14, 'square', 0.04); }, // 連擊斷掉
     oops: (a, t) => { tone(a, t, 330, 0.12, 'sawtooth', 0.05, 220); tone(a, t + 0.12, 220, 0.2, 'sawtooth', 0.05, 150); }, // 噴錯：噗噗
     pop: (a, t) => noise(a, t, 0.12, 0.08, 1200), // 煙圈散掉
+    penguin: (a, t) => { tone(a, t, 660, 0.09, 'square', 0.04); tone(a, t + 0.1, 880, 0.14, 'square', 0.04); noise(a, t + 0.6, 0.25, 0.05, 2200); }, // 「企鵝！」然後拍翅膀飛走
     hurt: (a, t) => { noise(a, t, 0.18, 0.2, 700); tone(a, t, 180, 0.18, 'square', 0.06, 80); }, // 撞到
     crash: (a, t) => { noise(a, t, 0.35, 0.5, 900); tone(a, t, 90, 0.3, 'square', 0.12, 40); tone(a, t + 0.2, 900, 0.8, 'triangle', 0.08, 60); noise(a, t + 1, 0.4, 0.3, 500); }, // 墜落：碰！咻～碰
     clear: (a, t) => [523, 659, 784, 1047].forEach((f, i) => tone(a, t + i * 0.13, f, i === 3 ? 0.4 : 0.12, 'square', 0.06)), // 通關：小號角

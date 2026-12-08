@@ -37,7 +37,7 @@
     comboMax: 5, // A1：倍率最高 ×5
     // 汙染條計分（'smog'）：抽菸的人進畫面 grace 秒後開始冒煙，每秒讓汙染 +rise，每個人最多 +cap（噴熄就停）
     // 全部沒噴大約剛好 100。墜毀或被抓：沒人巡邏的剩下時間，汙染照比例往 100 漲（fill 秒內漲完）
-    smog: { grace: 1, rise: 2, cap: 2, fill: 1.2 },
+    smog: { grace: 1, rise: 2.5, cap: 2.5, fill: 1.2 },
     weaveAmp: 8, // S 型走的人在三排之間來回
     // 鳥：麻雀小、快、三隻一群；珠頸斑鳩大、慢、會叫「咕、固、菇」（對話框）
     sparrow: { w: 8, h: 6, extra: 55, wave: 3, waveSpeed: 6 },
@@ -61,7 +61,10 @@
     studentRush: 3, // 學生聞到煙味時走路速度變幾倍
     // 第三階段（N、R）
     phase: { dusk: 30, night: 60, blend: 5 }, // N1：幾秒開始轉黃昏、夜晚，用幾秒慢慢變色（12-08：30 秒就換階段）
-    bat: { w: 9, h: 5, extra: 40, wave: 8, waveSpeed: 5 }, // N4：蝙蝠忽高忽低
+    // N4（12-08）：夜鷺。站在路邊像企鵝，路人喊「企鵝！」之後起飛，飛起來才會撞到無人機
+    nheron: { w: 14, h: 6, standW: 12, standH: 13, shoutX: [150, 215], takeoff: 0.4, rise: 45, drift: 40, clear: 4 }, // 飛起來後在畫面上斜斜往左上飛（不跟著地面捲走）,
+    deliverySpeed: 200, // 外送機車（12-08）：從後面（左邊）騎上來，比捲動最快時還快
+    bikerSpeed: 190, // 8+9 飆車族（12-08）：也從後面衝上來，比外送慢一點，才噴得到
     jogSpeed: 45, // 夜跑的人跑步速度（走路是 12）
     // 第四階段（E）：遊戲會結束
     clearAt: 90, // E1：撐到第 90 秒（夜晚結束）就通關（12-08：原本 180，縮短一半）
@@ -71,7 +74,7 @@
     bustLimit: 6, // E2：噴錯幾個路人會被警察抓
     hpBonus: 300, // E1：通關時每剩一格血加幾分
   };
-  const BIRD_TYPES = ['sparrow', 'dove', 'coo', 'bat'];
+  const BIRD_TYPES = ['sparrow', 'dove', 'coo', 'nheron'];
   const COO_TEXT = '咕固菇'; // 斑鳩一組三聲，一起出現
   // 招牌店名：虛構，不用真實品牌
   const SIGN_TEXTS = ['牙醫', '當舖', '小吃', '按摩', '刻印', '診所', '自助餐', '補習班', '鹹酥雞', '夾娃娃', '眼鏡', '藥局'];
@@ -205,7 +208,7 @@
 
   // 人的判定範圍（抽菸的人和路人都一樣）；蹲著、坐著的人比較矮
   function smokerBox(p) {
-    return { x: p.x, y: p.y, w: C.smokerW, h: p.h || C.smokerH };
+    return { x: p.x, y: p.y, w: p.w || C.smokerW, h: p.h || C.smokerH };
   }
 
   // 黑冠麻鷺現在是不是伸長脖子
@@ -221,6 +224,7 @@
       if (o.life < 0.5) return [];
       return [{ x: o.x, y: o.y, w: C.coo.w, h: C.coo.h }, { x: o.x - 2, y: o.y + 13, w: 5, h: 3 }];
     }
+    if (o.type === 'nheron') return o.state === 'fly' ? [{ x: o.x, y: o.y, w: C.nheron.w, h: C.nheron.h }] : []; // 站著的時候在地上，撞不到
     if (BIRD_TYPES.includes(o.type)) return [{ x: o.x, y: o.y, w: C[o.type].w, h: C[o.type].h }];
     if (o.type === 'tree' && o.heron) {
       // 麻鷺伸長脖子時變高，判定跟著變
@@ -290,13 +294,14 @@
 
   // 抽菸的人。每一種外型有自己的動作（P3）：
   // 0 上班族：邊走邊滑手機，會停下來看；1 工地師傅：蹲著抽；2 藍白拖阿伯：站著吐煙圈；3 騎樓下的年輕人：走 S 型
-  const SMOKER_MOVES = ['walk', 'stand', 'stand', 'weave'];
+  const SMOKER_MOVES = ['walk', 'stand', 'stand', 'weave', 'ride']; // 4：8+9 飆車族（夜晚，騎改裝機車從後面衝上來）
   function addSmoker(s, look, x, lane, opts = {}) {
     const r = s.random;
     const move = opts.move || SMOKER_MOVES[look];
-    const h = look === 1 ? C.squatH : C.smokerH;
+    const h = look === 1 ? C.squatH : look === 4 ? 14 : C.smokerH;
     const p = {
       kind: 'smoker', x, y: LANES[lane] - h, h, lane, move, look,
+      w: look === 4 ? 16 : undefined,
       walk: move === 'stand' ? 0 : opts.walk || (r() < 0.5 ? -1 : 1),
       face: opts.face || 0, // 站著的人面向哪邊（1 右；預設面向左）
       state: 'smoking', // smoking → fleeing（半透明，不能再被打中，T3）
@@ -311,9 +316,10 @@
   // 不抽菸的路人（P1、P3）：student 放學的學生、dog 遛狗的人、queue 等公車的人、chess 下象棋的阿公
   function addWalker(s, kind, x, lane, opts = {}) {
     const r = s.random;
-    const h = kind === 'chess' ? C.seatH : C.smokerH;
+    const h = kind === 'chess' ? C.seatH : kind === 'delivery' ? 14 : C.smokerH;
     const p = {
       kind, x, y: LANES[lane] - h, h, lane,
+      w: kind === 'delivery' ? 16 : undefined, // 外送機車比人寬
       walk: opts.walk || 0,
       face: opts.face || 0, // 坐著、站著的人面向哪邊（1 右、-1 左）
       state: 'ok', // ok → wet（被噴到，停在原地滴水，不能再被噴到）
@@ -329,9 +335,10 @@
   // 12-08 試玩：時段要有難度差異。白天只有一個一個出現的人；黃昏開始有站在一起的（抽菸的人在最左邊，比較好噴）；
   // 夜晚抽菸的人可能在中間或右邊（要先飛過左邊的人才噴得到）
   const SCENES = {
-    day: [['lone', 0.66], ['dog', 0.17], ['student', 0.17]],
-    dusk: [['lone', 0.46], ['students', 0.26], ['dog', 0.1], ['bus', 0.18]],
-    night: [['lone', 0.42], ['pair', 0.16], ['jogger', 0.2], ['dog', 0.06], ['bus', 0.16]],
+    // 外送機車 12-08 試玩：太多了，降到 4%
+    day: [['lone', 0.64], ['dog', 0.16], ['student', 0.16], ['delivery', 0.04]],
+    dusk: [['lone', 0.46], ['students', 0.24], ['dog', 0.1], ['bus', 0.16], ['delivery', 0.04]],
+    night: [['lone', 0.36], ['pair', 0.12], ['biker', 0.1], ['jogger', 0.14], ['dog', 0.06], ['bus', 0.14], ['delivery', 0.04]], // 夜晚的 bus 是鹹酥雞攤
   };
   // 樣子：0 上班族、1 工地師傅、2 藍白拖阿伯、3 騎樓下的年輕人（只在夜晚）
   const LONE_LOOKS = { day: [0, 1, 2], dusk: [0, 0, 2, 2, 1], night: [3, 3, 0, 2] };
@@ -360,6 +367,12 @@
       const lane = 1 + Math.floor(r() * 2);
       for (let i = 0; i < n; i++) addWalker(s, 'student', W + 4 + i * 11, i % 2 ? lane - 1 : lane, { walk });
       width = n * 11;
+    } else if (scene === 'biker') {
+      // 夜晚：8+9 飆車族騎改裝機車，邊騎邊抽菸，從後面衝上來（12-08）
+      addSmoker(s, 4, -18, 2, { move: 'ride', walk: 1 });
+    } else if (scene === 'delivery') {
+      // 外送機車：從後面（畫面左邊外面）騎上來，穿過人群。綠色或粉紅色，不畫品牌（12-08）
+      addWalker(s, 'delivery', -22, 2, { walk: 1 }).look = r() < 0.5 ? 0 : 1;
     } else if (scene === 'student') {
       // 白天：一個學生自己走
       addWalker(s, 'student', W + 4, Math.floor(r() * 3), { walk: r() < 0.6 ? -1 : 1 });
@@ -378,16 +391,18 @@
       addWalker(s, 'jogger', W + 4, Math.floor(r() * 3), { walk: r() < 0.5 ? -1 : 1 });
       width = 10;
     } else {
-      // 公車站排隊：其中一個在抽菸
-      s.props.push({ type: 'bus', x: W + 4 });
+      // 公車站排隊（夜晚是鹹酥雞攤排隊）：其中一個在抽菸
+      const night = phase === 'night';
+      s.props.push({ type: night ? 'stall' : 'bus', x: W + 4 });
+      const start = night ? 42 : 12; // 鹹酥雞攤比站牌寬
       const n = 3;
       const who = phase === 'dusk' ? 0 : 1 + Math.floor(r() * (n - 1)); // 黃昏抽菸的人在最左邊；夜晚在中間或右邊
       for (let i = 0; i < n; i++) {
-        const x = W + 12 + i * 11;
+        const x = W + start + i * 11;
         if (i === who) addSmoker(s, 0, x, 1, { move: 'stand' });
         else addWalker(s, 'queue', x, 1, { face: -1 });
       }
-      width = 12 + n * 11;
+      width = start + n * 11;
     }
     const f = density(s.time);
     s.nextSmokerAt = s.scrollX + width + (lerp(110, 45, f) + r() * lerp(70, 40, f)) * C.spacing;
@@ -400,11 +415,12 @@
     // 右邊的位置；左邊時以樹幹為中心左右對稱：x' = 樹幹 + 4 －（x － 樹幹）－ 寬
     const at = (dx, w) => (side === 'left' ? tree.x + 4 - dx - w : tree.x + dx);
     const face = (f) => (side === 'left' ? -f : f);
-    s.props.push({ type: 'chess', x: at(16, 12) });
+    s.props.push({ type: side === 'left' ? 'chess' : 'hotpot', x: at(16, 12) }); // 夜晚改成圍著火鍋（裡面有高麗菜煮蛋）
     addWalker(s, 'chess', at(7, 8), 1, { face: face(1) });
     addWalker(s, 'chess', at(28, 8), 1, { face: face(-1) });
     // 看棋的人是蹲著的工地師傅：藍白拖阿伯在樹旁邊不能吐煙圈（O4），放他在這裡會一直不吐（12-07 試玩）
-    addSmoker(s, 1, at(18, 8), 0, { move: 'stand' });
+    // 火鍋（夜晚）：抽菸的人蹲在最右邊，才不會擋住鍋子（也是最難噴的位置）
+    addSmoker(s, 1, side === 'left' ? at(18, 8) : at(36, 8), 0, { move: 'stand' });
   }
 
   function spawnObstacle(s) {
@@ -415,7 +431,7 @@
     const phase = phaseAt(s.time);
     let shift = 0;
     if (type === 'tree' && phase !== 'day' && r() < 0.4) {
-      // 白天沒有；黃昏在樹的左邊、夜晚在右邊（路燈下下棋）
+      // 白天沒有；黃昏在樹的左邊下棋、夜晚在右邊圍爐吃火鍋
       const side = phase === 'dusk' ? 'left' : 'right';
       if (side === 'left') {
         shift = CHESS_LEFT_SHIFT;
@@ -431,19 +447,22 @@
   const BIRDS_BY_PHASE = {
     day: [['sparrow', 0.55], ['dove', 0.45]],
     dusk: [['sparrow', 0.5], ['dove', 0.5]], // 12-08：黃昏不要蝙蝠
-    night: [['bat', 1]],
+    night: [['nheron', 1]], // 12-08：蝙蝠都拿掉，夜晚是夜鷺
   };
   function spawnBird(s) {
     const r = s.random;
     const f = density(s.time);
-    s.nextBirdIn = lerp(3.5, 1.2, f) + r() * 1.5;
+    s.nextBirdIn = (lerp(3.5, 1.2, f) + r() * 1.5) * (phaseAt(s.time) === 'night' ? 2 : 1); // 夜鷺帶著一個路人，少一點
     // 右邊剛出現的鳥還很近時先不放，避免疊在一起擋住路。
     if (s.obstacles.some((o) => BIRD_TYPES.includes(o.type) && o.x > W - 60)) return;
-    // N4：白天、黃昏麻雀和斑鳩；夜晚只有蝙蝠
+    // N4：白天、黃昏麻雀和斑鳩；夜晚是夜鷺
     const kind = pick(r, BIRDS_BY_PHASE[phaseAt(s.time)]);
-    if (kind === 'bat') {
-      const baseY = 30 + r() * 54; // 高度範圍和麻雀群差不多，上面或下面一定留得出空隙（O4）
-      s.obstacles.push({ type: 'bat', x: W + 4, y: baseY, baseY, age: r() * 6 });
+    if (kind === 'nheron') {
+      // 夜鷺站在路邊（前排前面），旁邊一個路人；夜鷺走到畫面中間附近時，路人喊「企鵝！」，夜鷺被嚇飛
+      const N = C.nheron;
+      s.obstacles.push({ type: 'nheron', state: 'stand', x: W + 4, y: GROUND_Y - N.standH + 2, age: r() * 6,
+        shoutX: between(r, N.shoutX) });
+      addWalker(s, 'queue', W + 4 + 16, 2, { face: 0 }); // 喊的人站在夜鷺右邊，面向左
     } else if (kind === 'sparrow') {
       // 麻雀：三隻一群，排成斜斜的一列
       // 高度範圍：鳥群上面或下面一定留得出空隙，不會和樹、招牌一起把路堵住（O4）
@@ -459,6 +478,7 @@
   }
 
   function updateBird(s, o, scroll) {
+    if (o.type === 'nheron') return updateNightHeron(s, o, scroll);
     const B = C[o.type];
     o.age += DT;
     o.x -= (scroll + B.extra) * DT;
@@ -475,7 +495,6 @@
       return;
     }
     o.y = o.baseY + Math.sin(o.age * B.waveSpeed) * B.wave;
-    if (o.type === 'bat') o.y += Math.sin(o.age * 13) * 3; // 蝙蝠飛得忽上忽下、不規則
     if (o.type === 'dove' && o.x < W - 10 && o.x > 20) {
       // 珠頸斑鳩邊飛邊叫「咕固菇」，三個字一起出現在對話框裡；對話框會擋住無人機
       o.cooIn -= DT;
@@ -616,6 +635,36 @@
   }
 
 
+  // 夜鷺：站著跟著地面走 → 被喊「企鵝！」 → 停一下 → 往上飛（飛起來才會撞）
+  function updateNightHeron(s, o, scroll) {
+    const N = C.nheron;
+    o.age += DT;
+    o.x -= (o.state === 'fly' ? N.drift : scroll) * DT;
+    if (o.state === 'stand') {
+      if (o.x < o.shoutX && o.x > 24) { // 太左邊就不喊了（玩家看不到）
+        // 旁邊有紅綠燈、樹、吊車、招牌時先不飛，免得一起把路堵住（O4）
+        const crowded = s.obstacles.some((q) => OBSTACLE_TYPES.includes(q.type) &&
+          obstacleRects(q).some((r) => r.x < o.x + N.w + N.clear && o.x - N.clear < r.x + r.w));
+        if (!crowded) {
+          o.state = 'shout';
+          o.t = 0;
+          const who = s.walkers.find((p) => p.state === 'ok' && Math.abs(p.x - o.x) < 40);
+          if (who) who.shout = 1.2;
+          s.events.push('penguin');
+        }
+      }
+    } else if (o.state === 'shout') {
+      o.t += DT;
+      if (o.t >= N.takeoff) {
+        o.state = 'fly';
+        o.y -= 4;
+      }
+    } else {
+      o.y -= N.rise * DT;
+      if (o.y < -N.h - 2) o.dead = true;
+    }
+  }
+
   // T5：在紅綠燈附近，紅燈停下來等，綠燈加快腳步。回傳走路速度的倍數。
   function signalPace(p, lights, green) {
     const near = lights.some((o) => Math.abs(p.x + C.smokerW / 2 - (o.x + 2)) < C.signalNear);
@@ -639,7 +688,7 @@
         if (p.hitT !== undefined) p.hitT += DT;
         continue;
       }
-      let pace = p.move === 'stand' ? 1 : signalPace(p, lights, green);
+      let pace = p.move === 'stand' || p.move === 'ride' ? 1 : signalPace(p, lights, green); // 飆車族不停紅燈
       if (p.move === 'stand') p.waiting = false;
       // 上班族：走一走停下來看手機（P3）
       if (p.look === 0 && p.move === 'walk' && p.phoneIn !== undefined) {
@@ -651,7 +700,7 @@
           p.phoneIn = between(r, C.phone.every);
         }
       }
-      p.x += (-scroll + p.walk * C.walkSpeed * pace) * DT;
+      p.x += (-scroll + p.walk * (p.move === 'ride' ? C.bikerSpeed : C.walkSpeed) * pace) * DT;
       if (p.move === 'weave') {
         // S 型：腳在 136～152 之間來回（等紅燈時停在原地）
         p.weaveT += DT * pace;
@@ -697,7 +746,10 @@
           p.sniffIn = between(r, C.sniff.every);
         }
       }
-      p.x += (-scroll + p.walk * (p.kind === 'jogger' ? C.jogSpeed : C.walkSpeed) * pace) * DT;
+      if (p.shout > 0) p.shout -= DT;
+      if (p.kind === 'delivery') pace = 1; // 外送不停紅燈（很趕）
+      const speed = p.kind === 'jogger' ? C.jogSpeed : p.kind === 'delivery' ? C.deliverySpeed : C.walkSpeed;
+      p.x += (-scroll + p.walk * speed * pace) * DT;
     }
     s.smokers = s.smokers.filter((p) => p.x > -20 && p.x < W + 60);
     s.walkers = s.walkers.filter((p) => p.x > -30 && p.x < W + 60);
