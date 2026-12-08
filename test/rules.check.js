@@ -1098,6 +1098,61 @@ test('外送機車從後面（左邊）騎上來，比捲動最快時還快；�
 });
 
 
+test('留友看：噴中排隊或圍爐的抽菸的人，同一組還沒被噴到的路人大約一半機會喊，頭上冒讚或愛心；自己一個人的不會', () => {
+  let cheers = 0;
+  const icons = new Set();
+  for (let seed = 1; seed <= 200; seed++) {
+    const s = quiet(seed);
+    const p = smokerAt(s, 120);
+    p.group = 1;
+    const mate = walkerAt(s, 'queue', 140);
+    mate.group = 1;
+    const wet = walkerAt(s, 'queue', 160);
+    wet.group = 1;
+    wet.state = 'wet';
+    const other = walkerAt(s, 'queue', 180);
+    other.group = 2;
+    shootAt(s, 124, GROUND_Y - C.smokerH - 10);
+    run(s, idle(), 0.2);
+    assert.equal(p.state, 'fleeing');
+    assert.ok(!wet.cheer && !other.cheer, '被噴濕的、別組的不喊');
+    if (mate.cheer > 0) {
+      cheers += 1;
+      icons.add(mate.cheerIcon);
+    }
+  }
+  assert.ok(cheers > 70 && cheers < 130, '大約一半：' + cheers);
+  assert.deepEqual([...icons].sort(), ['heart', 'like']);
+  // 自己一個人的抽菸的人：旁邊的路人不會喊
+  const s = quiet(3);
+  const p = smokerAt(s, 120);
+  const w = walkerAt(s, 'queue', 140);
+  s.actRandom = () => 0;
+  shootAt(s, 124, GROUND_Y - C.smokerH - 10);
+  run(s, idle(), 0.2);
+  assert.equal(p.state, 'fleeing');
+  assert.ok(!w.cheer, '不是同一組');
+});
+
+test('留友看：排隊、圍爐生出來時，抽菸的人和旁邊的路人是同一組', () => {
+  let queue = 0;
+  let pot = 0;
+  for (let seed = 1; seed <= 400 && !(queue && pot); seed++) {
+    const s = G.createGame(seed);
+    s.time = 70;
+    s.clearAt = Infinity;
+    for (let i = 0; i < 600; i++) G.step(s, idle());
+    const groups = new Set(s.smokers.filter((p) => p.group && p.x > 20 && p.x < W).map((p) => p.group)); // 還在畫面裡的（太左邊的旁邊的人可能已經捲走）
+    for (const g of groups) {
+      const mates = s.walkers.filter((w) => w.group === g);
+      assert.equal(mates.length, 2, '排隊、圍爐都是兩個路人加一個抽菸的人（12-08：鹹酥雞攤最後一個人曾經一出生就被刪掉）');
+      if (mates[0].kind === 'queue') queue += 1;
+      if (mates[0].kind === 'chess') pot += 1;
+    }
+  }
+  assert.ok(queue && pot, '排隊 ' + queue + '、圍爐 ' + pot);
+});
+
 test('R2 手機搖桿：拖越遠飛越快，最快和鍵盤一樣', () => {
   const s = quiet();
   s.drone = { x: 100, y: 50, vy: 0 };

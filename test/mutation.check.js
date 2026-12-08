@@ -153,6 +153,12 @@ const ALL_MUTANTS = [
   ['N4 黃昏沒有夜鷺', 'core', "dusk: [['sparrow', 0.5], ['dove', 0.5]],", "dusk: [['nheron', 0.35], ['sparrow', 0.35], ['dove', 0.3]],"],
   ['N3 夜晚有飆車族', 'core', "['biker', 0.1]", "['biker', 0]"],
   ['N3 飆車族從後面衝上來', 'core', "p.move === 'ride' ? C.bikerSpeed : C.walkSpeed", 'C.walkSpeed'],
+  ['留友看 噴中才喊', 'core', '        cheer(s, p);\n', ''],
+  ['留友看 只有同一組', 'core', 'if (!p.group) return;', ''],
+  ['留友看 只有一半機會', 'core', 'cheer: { chance: 0.5,', 'cheer: { chance: 1,'],
+  ['留友看 被噴濕的不喊', 'core', "q.group === p.group && q.state === 'ok'", 'q.group === p.group'],
+  ['留友看 排隊是同一組', 'core', "else addWalker(s, 'queue', x, 1, { face: -1, group });", "else addWalker(s, 'queue', x, 1, { face: -1 });"],
+  ['N3 鹹酥雞攤最後一個人不會一出生就被刪', 'core', 's.walkers = s.walkers.filter((p) => p.x > -30 && p.x < W + 90);', 's.walkers = s.walkers.filter((p) => p.x > -30 && p.x < W + 60);'],
   ['E2 被抓動畫播完才結束', 'core', "if (s.overTimer >= (s.mode === 'busted' ? C.bustScene : 1.5)) {", 'if (s.overTimer >= 1.5) {'],
 ];
 const only = process.argv[2];
