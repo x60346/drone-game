@@ -340,10 +340,11 @@
     if (mode === 'title' && !tutSeen()) return openTut(true); // 第一次玩先看教學
     if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > PAPER_LOCK)) startGame(); // 報紙拍下去之後才能再玩
   }
-  const PAPER_LOCK = 1500; // 報紙 1.1 秒拍下去，再等一下才能點
+  const PAPER_LOCK = 1600; // 報紙 1.2 秒拍下去，再等一下才能點
   function startGame() {
     game = G.createGame(seedFromUrl());
     resetFx();
+    bust.snap = null;
     newRecord = false;
     needRelease = mouseDown;
     setMode('play');
@@ -654,7 +655,8 @@
       canvas.style.transform = '';
       return;
     }
-    if (game.mode === 'busted' && bust.snap) {
+    // 被抓：播動畫；結束後報紙後面停在動畫最後一格，不切回遊戲畫面（12-08 第三次試玩）
+    if ((game.mode === 'busted' || (game.mode === 'over' && game.ending && game.ending.kind === 'busted')) && bust.snap) {
       drawBusted(game);
       stage.classList.remove('aiming');
       return;
@@ -1173,7 +1175,7 @@
       if (over) over.classList.add('slam');
     }
     sfx('flutter');
-    sfx('paper', 1.12); // 拍下去的那一下（動畫 80% ≈ 1.12 秒）
+    sfx('paper', 1.23); // 拍下去的那一下（動畫 82% ≈ 1.23 秒）
   }
 
   // ---------- 音效（B）：用程式產生的古早味電子音，沒有版權問題 ----------
@@ -1367,7 +1369,13 @@
         s.popups = [{ x: p.x, y: p.y - 12, t: 0.8, text: '+100' }];
         stream(s, p.x + 4, p.y + 8);
         renderGame(s, { photo: true, drone: true });
-        for (const o of [tree, bird, ringO]) for (const r of G.obstacleRects(o)) box(r, '#ff4040');
+        // 每個障礙物只畫一個框（樹的判定是好幾塊，玩家不需要知道），框住整個東西
+        for (const o of [tree, bird, ringO]) {
+          const rs = G.obstacleRects(o);
+          const x = Math.min(...rs.map((r) => r.x));
+          const y = Math.min(...rs.map((r) => r.y));
+          box({ x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y }, '#ff4040');
+        }
         tag('撞到扣血', 150, 6, '#c02020');
       },
     },
