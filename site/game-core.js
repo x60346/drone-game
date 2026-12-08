@@ -63,8 +63,10 @@
     // 第三階段（N、R）
     phase: { dusk: 30, night: 60, blend: 5 }, // N1：幾秒開始轉黃昏、夜晚，用幾秒慢慢變色（12-08：30 秒就換階段）
     // N4（12-08）：夜鷺。站在路邊像企鵝，路人喊「企鵝！」之後起飛，飛起來才會撞到無人機
-    nheron: { w: 14, h: 6, standW: 12, standH: 13, shoutX: [150, 215], takeoff: 0.4, rise: 45, drift: 40, clear: 4 }, // 飛起來後在畫面上斜斜往左上飛（不跟著地面捲走）,
+    nheron: { w: 14, h: 6, standW: 12, standH: 13, shoutX: [90, 140], takeoff: 1, // 12-09 試玩：夜晚捲很快，原本站不到半秒就飛走，來不及看
+      rise: 45, drift: 40, clear: 4 }, // 飛起來後在畫面上斜斜往左上飛（不跟著地面捲走）,
     deliverySpeed: 200, // 外送機車（12-08）：從後面（左邊）騎上來，比捲動最快時還快
+    preview: 0.25, // 12-09：黃昏有時先出現夜晚的鹹酥雞攤、火鍋（抽菸的人仍在好噴的位置），晚上才不會突然看不懂
     bikerSpeed: 190, // 8+9 飆車族（12-08）：也從後面衝上來，比外送慢一點，才噴得到
     jogSpeed: 45, // 夜跑的人跑步速度（走路是 12）
     // 第四階段（E）：遊戲會結束
@@ -353,11 +355,12 @@
   const SCENES = {
     // 外送機車 12-08 試玩：太多了，降到 4%
     day: [['lone', 0.64], ['dog', 0.16], ['student', 0.16], ['delivery', 0.04]],
-    dusk: [['lone', 0.46], ['students', 0.24], ['dog', 0.1], ['bus', 0.16], ['delivery', 0.04]],
+    // 12-09：黃昏零散先出現夜晚的人（飆車族、夜跑、騎樓兩個年輕人），各 3%，從 lone 和 dog 扣
+    dusk: [['lone', 0.39], ['students', 0.24], ['dog', 0.08], ['bus', 0.16], ['delivery', 0.04], ['biker', 0.03], ['jogger', 0.03], ['pair', 0.03]],
     night: [['lone', 0.36], ['pair', 0.12], ['biker', 0.1], ['jogger', 0.14], ['dog', 0.06], ['bus', 0.14], ['delivery', 0.04]], // 夜晚的 bus 是鹹酥雞攤
   };
   // 樣子：0 上班族、1 工地師傅、2 藍白拖阿伯、3 騎樓下的年輕人（只在夜晚）
-  const LONE_LOOKS = { day: [0, 1, 2], dusk: [0, 0, 2, 2, 1], night: [3, 3, 0, 2] };
+  const LONE_LOOKS = { day: [0, 1, 2], dusk: [0, 0, 0, 2, 2, 2, 1, 3], night: [3, 3, 0, 2] };
   function pick(r, table) {
     let k = r();
     for (const [name, w] of table) {
@@ -408,7 +411,7 @@
       width = 10;
     } else {
       // 公車站排隊（夜晚是鹹酥雞攤排隊）：其中一個在抽菸
-      const night = phase === 'night';
+      const night = phase === 'night' || r() < C.preview; // 黃昏有時也是鹹酥雞攤（抽菸的仍在最左邊）
       s.props.push({ type: night ? 'stall' : 'bus', x: W + 4 });
       const start = night ? 42 : 12; // 鹹酥雞攤比站牌寬
       const n = 3;
@@ -428,17 +431,18 @@
   // 樹下下象棋（P4）：兩個阿公下棋，後面蹲著一個抽菸的人在看
   // 黃昏在樹幹左邊（比較好噴）；夜晚在樹幹右邊（要先飛過樹再往回噴，最難，12-08 試玩）
   const CHESS_LEFT_SHIFT = 36; // 在左邊時，整棵樹往右挪，人才不會一出來就在畫面裡
-  function addChessScene(s, tree, side) {
+  function addChessScene(s, tree, side, hotpot) {
     // 右邊的位置；左邊時以樹幹為中心左右對稱：x' = 樹幹 + 4 －（x － 樹幹）－ 寬
     const at = (dx, w) => (side === 'left' ? tree.x + 4 - dx - w : tree.x + dx);
     const face = (f) => (side === 'left' ? -f : f);
-    s.props.push({ type: side === 'left' ? 'chess' : 'hotpot', x: at(16, 12) }); // 夜晚改成圍著火鍋（裡面有高麗菜煮蛋）
+    s.props.push({ type: hotpot ? 'hotpot' : 'chess', x: at(16, 12) }); // 夜晚改成圍著火鍋（裡面有高麗菜煮蛋）
     const group = ++s.groups;
     addWalker(s, 'chess', at(7, 8), 1, { face: face(1), group });
     addWalker(s, 'chess', at(28, 8), 1, { face: face(-1), group });
     // 看棋的人是蹲著的工地師傅：藍白拖阿伯在樹旁邊不能吐煙圈（O4），放他在這裡會一直不吐（12-07 試玩）
     // 火鍋（夜晚）：抽菸的人蹲在最右邊，才不會擋住鍋子（也是最難噴的位置）
-    addSmoker(s, 1, side === 'left' ? at(18, 8) : at(36, 8), 0, { move: 'stand', group });
+    // 黃昏的火鍋在樹左邊：抽菸的人蹲在最左邊（離樹最遠，好噴）
+    addSmoker(s, 1, hotpot ? at(36, 8) : at(18, 8), 0, { move: 'stand', group });
   }
 
   function spawnObstacle(s) {
@@ -455,7 +459,7 @@
         shift = CHESS_LEFT_SHIFT;
         o.x += shift;
       }
-      addChessScene(s, o, side);
+      addChessScene(s, o, side, side === 'right' || r() < C.preview);
     }
     // O4：兩個固定障礙物之間至少 80 像素，一定有時間上下閃。
     const f = density(s.time);
@@ -464,7 +468,7 @@
 
   const BIRDS_BY_PHASE = {
     day: [['sparrow', 0.55], ['dove', 0.45]],
-    dusk: [['sparrow', 0.5], ['dove', 0.5]], // 12-08：黃昏不要蝙蝠
+    dusk: [['sparrow', 0.45], ['dove', 0.43], ['nheron', 0.12]], // 12-08：黃昏不要蝙蝠；12-09：夜鷺零散先出現
     night: [['nheron', 1]], // 12-08：蝙蝠都拿掉，夜晚是夜鷺
   };
   function spawnBird(s) {

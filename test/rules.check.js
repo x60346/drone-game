@@ -845,21 +845,22 @@ test('P4 場景：樹下下象棋、放學、公車站排隊（只有一個抽�
         if (counted.has(o)) continue;
         counted.add(o);
         if (o.type === 'chess' || o.type === 'hotpot') {
-          // 12-08：黃昏在樹幹左邊下棋，夜晚在右邊圍爐吃火鍋
+          // 12-08：黃昏在樹幹左邊下棋，夜晚在右邊圍爐吃火鍋（12-09：黃昏有時也是火鍋，但還是在左邊）
           const left = G.phaseAt(s.time) === 'dusk';
-          assert.equal(o.type, left ? 'chess' : 'hotpot');
+          if (!left) assert.equal(o.type, 'hotpot');
           const tree = s.obstacles.find((q) => q.type === 'tree' && Math.abs((left ? q.x - 24 : q.x + 16) - o.x) < 1);
           assert.ok(tree, `棋桌在樹${left ? '左' : '右'}邊`);
           assert.ok(G.phaseAt(s.time) !== 'day', '白天沒有下棋');
           const players = s.walkers.filter((p) => p.kind === 'chess' && Math.abs(p.x - o.x) < 15);
           assert.equal(players.length, 2, '兩個阿公');
           assert.ok(players.every((p) => p.x >= W), '人不會一出來就在畫面裡');
-          assert.ok(s.smokers.some((p) => p.look === 1 && Math.abs(p.x - o.x - (o.type === 'hotpot' ? 20 : 0)) < 6), '旁邊有蹲著抽菸的人在看');
+          assert.ok(s.smokers.some((p) => p.look === 1 && Math.abs(p.x - o.x - (o.type === 'hotpot' ? (left ? -16 : 20) : 0)) < 6), '旁邊有蹲著抽菸的人在看');
           seen.chess = true;
         }
-        if (o.type === 'bus') {
-          const queue = s.walkers.filter((p) => p.kind === 'queue' && p.x > o.x && p.x < o.x + 45);
-          const smokers = s.smokers.filter((p) => p.x > o.x && p.x < o.x + 45 && p.lane === 1);
+        if (o.type === 'bus' || o.type === 'stall') {
+          const end = o.x + (o.type === 'stall' ? 42 : 12) + 33; // 鹹酥雞攤比站牌寬
+          const queue = s.walkers.filter((p) => p.kind === 'queue' && p.x > o.x && p.x < end);
+          const smokers = s.smokers.filter((p) => p.x > o.x && p.x < end && p.lane === 1);
           assert.equal(queue.length + smokers.length, 3, '排三個人');
           assert.equal(smokers.length, 1, '其中一個在抽菸');
           // 12-08：黃昏抽菸的人在最左邊；夜晚在中間或右邊
@@ -996,10 +997,8 @@ test('N3、N4 每個時段出現的人和鳥不一樣', () => {
   has('day', ['office', 'worker', 'uncle', 'dog', 'student', 'sparrow', 'dove']);
   not('day', ['youth', 'jogger', 'nheron', 'queue', 'chess', 'bus', 'stall', 'hotpot']);
   has('dusk', ['office', 'uncle', 'student', 'dog', 'queue', 'chess', 'sparrow', 'dove']);
-  not('dusk', ['youth', 'jogger', 'nheron', 'stall', 'hotpot']);
   has('night', ['youth', 'office', 'uncle', 'jogger', 'dog', 'queue', 'chess', 'stall', 'hotpot', 'nheron', 'delivery', 'biker']);
   not('day', ['biker']);
-  not('dusk', ['biker']);
   not('night', ['student', 'sparrow', 'dove', 'bus']); // 12-08：夜晚排鹹酥雞、圍爐吃火鍋；蝙蝠都拿掉，換成夜鷺
   has('day', ['delivery']);
   for (const ph of ['day', 'dusk', 'night']) assert.ok(!a[ph].has('bat'), `${ph} 沒有蝙蝠`);
@@ -1020,6 +1019,60 @@ test('N3 夜晚的工地師傅只在下棋那裡，不會自己一個人出現',
       }
     }
   }
+});
+
+test('12-09 夜晚的新東西黃昏先零散出現：每種都有，但都比黃昏原本的少；火鍋、鹹酥雞攤抽菸的人仍在好噴的位置', () => {
+  const old = { ...C.phase };
+  Object.assign(C.phase, { dusk: 0, night: 1e9 }); // 一直是黃昏
+  const n = { youth: 0, biker: 0, jogger: 0, pair: 0, lone: 0, nheron: 0, birds: 0, stall: 0, bus: 0, hotpot: 0, chess: 0 };
+  try {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = G.createGame(seed);
+      s.hp = 1e9;
+      const seen = new Set();
+      for (let i = 0; i < Math.round(60 / DT); i++) {
+        G.step(s, idle());
+        s.inv = 1e9;
+        for (const p of s.smokers) {
+          if (seen.has(p)) continue;
+          seen.add(p);
+          if (p.group) continue;
+          if (p.move === 'ride') n.biker++;
+          else if (p.look === 3 && p.face === 1) n.pair++; // 兩個一起的：左邊那個面向右（對著同伴）
+          else if (p.look === 3) n.youth++;
+          else n.lone++;
+        }
+        for (const p of s.walkers) if (!seen.has(p)) seen.add(p), p.kind === 'jogger' && n.jogger++;
+        for (const o of s.obstacles) {
+          if (seen.has(o)) continue;
+          seen.add(o);
+          if (o.type === 'nheron') n.nheron++;
+          else if (o.type === 'dove') n.birds++;
+          else if (o.type === 'sparrow') n.birds += 1 / 3; // 麻雀三隻一群算一次
+        }
+        for (const o of s.props) {
+          if (seen.has(o)) continue;
+          seen.add(o);
+          n[o.type]++;
+          if (o.type === 'hotpot') {
+            // 黃昏的火鍋在樹左邊，抽菸的人蹲在最左邊（左邊沒有別人擋）
+            const tree = s.obstacles.find((q) => q.type === 'tree' && Math.abs(q.x - 24 - o.x) < 1);
+            assert.ok(tree, '黃昏的火鍋在樹左邊');
+            const sm = s.smokers.find((p) => p.group && Math.abs(p.x - (o.x - 16)) < 2);
+            assert.ok(sm, '抽菸的人在火鍋左邊');
+            assert.ok(!s.walkers.some((p) => p.group === sm.group && p.x < sm.x), '他左邊沒有同桌的人');
+          }
+        }
+      }
+    }
+  } finally {
+    Object.assign(C.phase, old);
+  }
+  for (const k of ['youth', 'biker', 'jogger', 'pair', 'nheron', 'stall', 'hotpot']) assert.ok(n[k] > 0, `黃昏要有 ${k}：${JSON.stringify(n)}`);
+  assert.ok(n.youth + n.biker + n.pair < n.lone / 3, `夜晚的抽菸的人只是零散出現：${JSON.stringify(n)}`);
+  assert.ok(n.nheron < n.birds / 3, `夜鷺只是零散出現：${JSON.stringify(n)}`);
+  assert.ok(n.stall < n.bus, `鹹酥雞攤比公車站少：${JSON.stringify(n)}`);
+  assert.ok(n.hotpot < n.chess, `火鍋比下棋少：${JSON.stringify(n)}`);
 });
 
 test('N3 夜晚騎樓下兩個年輕人面對面站著抽菸', () => {
@@ -1074,6 +1127,13 @@ test('N4 夜鷺：站著撞不到；走到畫面中間附近，旁邊的路人�
   G.step(s, idle());
   assert.ok(o.y < y, '往上飛');
   assert.equal(G.obstacleRects(o).length, 1, '飛起來會撞');
+});
+
+test('12-09 夜鷺看得到：最快捲動時，從走進畫面到飛起來至少 1.5 秒', () => {
+  const N = C.nheron;
+  const stand = (W + 4 - N.shoutX[1]) / (C.baseScroll * C.maxSpeedMul);
+  assert.ok(stand + N.takeoff >= 1.5, `只有 ${(stand + N.takeoff).toFixed(2)} 秒`);
+  assert.ok(N.shoutX[0] > 24, '不會在畫面最左邊才喊');
 });
 
 test('8+9 飆車族（夜晚）騎機車從後面衝上來、邊騎邊抽菸，可以噴；不停紅燈', () => {
