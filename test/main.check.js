@@ -180,7 +180,7 @@ test('K3、C7 暫停很久再繼續，不會一下子補跑', async () => {
 test('S2 另一個分頁已經存了比較高的分數，這一頁低分結束不會蓋掉，也不顯示新紀錄', async () => {
   const storage = new Map();
   const t = await started(storage);
-  storage.set('smoke-patrol-best', '500'); // 另一個分頁在這一頁開始後才破紀錄
+  storage.set('smoke-patrol-best-combo', '500'); // 另一個分頁在這一頁開始後才破紀錄
   const g = t.api.game;
   g.score = 100;
   g.hp = 1;
@@ -189,7 +189,7 @@ test('S2 另一個分頁已經存了比較高的分數，這一頁低分結束�
   g.drone.y = 80;
   for (let i = 0; i < 200; i++) t.frame(17);
   assert.equal(t.api.mode, 'over');
-  assert.equal(storage.get('smoke-patrol-best'), '500');
+  assert.equal(storage.get('smoke-patrol-best-combo'), '500');
   assert.equal(t.isNew.hidden, true, '不是新紀錄');
   assert.equal(t.api.best, 500);
 });
@@ -198,8 +198,8 @@ test('S2 別的分頁破紀錄時，這一頁顯示的最高分跟著更新', as
   const storage = new Map();
   const t = boot(storage);
   await new Promise((r) => setImmediate(r));
-  storage.set('smoke-patrol-best', '800');
-  t.win.emit('storage', { key: 'smoke-patrol-best' });
+  storage.set('smoke-patrol-best-combo', '800');
+  t.win.emit('storage', { key: 'smoke-patrol-best-combo' });
   assert.equal(t.bests[0].textContent, 800);
 });
 
@@ -213,7 +213,7 @@ test('S2 自己破紀錄會存起來', async () => {
   g.obstacles.push({ ...G.makeObstacle('tree', () => 0.5), x: g.drone.x + 7, age: 0 });
   g.drone.y = 80;
   for (let i = 0; i < 200; i++) t.frame(17);
-  assert.equal(storage.get('smoke-patrol-best'), '300');
+  assert.equal(storage.get('smoke-patrol-best-combo'), '300');
   assert.equal(t.isNew.hidden, false, '顯示新紀錄');
 });
 
@@ -466,7 +466,7 @@ test('E5 通關：報紙寫通關標題，剩下的血加多少分、為什麼�
     g.hp = 3;
     g.score = 100;
   });
-  assert.equal(storage.get('smoke-patrol-best'), '1000', '100 + 剩 3 格血 ×300');
+  assert.equal(storage.get('smoke-patrol-best-combo'), '1000', '100 + 剩 3 格血 ×300');
   assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '神秘怪客造就無菸街道');
   assert.equal(t.others['[data-bonus]'].hidden, false);
   assert.ok(t.others['[data-bonus]'].textContent.includes('+900'), t.others['[data-bonus]'].textContent);
