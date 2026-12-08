@@ -46,6 +46,19 @@
     width: calc(var(--s) * 13px); height: calc(var(--s) * 11px); padding: 0; border: calc(var(--s) * 1px) solid var(--shade);
     background: rgba(248, 240, 216, .85); font: calc(var(--s) * 7px)/1 sans-serif;
   }
+  .row { display: flex; gap: calc(var(--s) * 4px); }
+  .setline { font-size: calc(var(--s) * 7px); color: #a8d8f8; }
+  /* 測試設定面板（測試用） */
+  .settings { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(8, 12, 24, .85); -webkit-font-smoothing: none; }
+  .settings[hidden] { display: none; }
+  .set-box { background: #f2ecdc; color: #1c1c1c; padding: calc(var(--s) * 5px) calc(var(--s) * 8px); font: calc(var(--s) * 8px)/1.5 GamePixelTC, "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; gap: calc(var(--s) * 1px); user-select: none; }
+  .set-box h3 { margin: 0 0 calc(var(--s) * 2px); font-weight: normal; font-size: calc(var(--s) * 10px); }
+  .set-box small { font-size: calc(var(--s) * 6px); color: #777; }
+  .set-title { margin-top: calc(var(--s) * 2px); color: #a02020; }
+  .set-box label { display: flex; align-items: center; gap: calc(var(--s) * 3px); cursor: pointer; }
+  .set-box input { width: calc(var(--s) * 7px); height: calc(var(--s) * 7px); margin: 0; }
+  .set-box .btn { align-self: center; margin-top: calc(var(--s) * 3px); }
+  html.touch .settings, html.touch .settings * { touch-action: manipulation; }
   .btn { font: inherit; font-size: calc(var(--s) * 10px); color: var(--shade); background: var(--ink); border: calc(var(--s) * 1px) solid var(--shade); padding: calc(var(--s) * 1px) calc(var(--s) * 8px); box-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 var(--shade); }
   /* 報紙（E5）和教學（B）蓋住整個視窗，用 --ps 放大（手機直拿時下面的空白也用上）。 */
   #over, #tutorial { position: fixed; inset: 0; z-index: 4; font-size: calc(var(--ps) * 12px); }
@@ -179,8 +192,24 @@
       <b>右上 ❚❚</b><span>暫停</span>
     </div>
     <div>最高分 <span data-best>0</span></div>
-    <button id="howBtn" class="btn" type="button">怎麼玩</button>
+    <div class="row"><button id="howBtn" class="btn" type="button">怎麼玩</button><button id="setBtn" class="btn" type="button">⚙ 測試設定</button></div>
+    <div class="setline" data-setline></div>
     <div class="hint"><span class="mouse-only">點一下或按空白鍵開始</span><span class="touch-only">點一下開始</span></div>
+  </div>
+
+  <!-- 測試設定（測試用，選定路線後刪除） -->
+  <div class="settings" id="settings" hidden>
+    <div class="set-box">
+      <h3>測試設定 <small>（選定路線後會刪除）</small></h3>
+      <div class="set-title">計分方式</div>
+      <label><input type="radio" name="scoring" value="flat"> 每個 100 分（原本的）</label>
+      <label><input type="radio" name="scoring" value="combo"> 連擊倍率：連續噴中 ×2～×5</label>
+      <label><input type="radio" name="scoring" value="pct"> 百分比：淨化率 × 完成度</label>
+      <label><input type="radio" name="scoring" value="fixed"> 百分比：固定關卡（每局同一批人）</label>
+      <div class="set-title">報紙</div>
+      <label><input type="checkbox" name="pages"> 依成績分版面（地方版～號外）</label>
+      <button id="setDone" class="btn" type="button">完成</button>
+    </div>
   </div>
 
   <div class="screen" id="paused" hidden>

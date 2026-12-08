@@ -35,6 +35,7 @@
     hitScore: 100, // T2
     comboWindow: 3, // A1：上一個噴中後幾秒內再噴中，連擊才接得上
     comboMax: 5, // A1：倍率最高 ×5
+    pctPenalty: 5, // 百分比計分：誤傷一個扣幾 %
     weaveAmp: 8, // S 型走的人在三排之間來回
     // 鳥：麻雀小、快、三隻一群；珠頸斑鳩大、慢、會叫「咕、固、菇」（對話框）
     sparrow: { w: 8, h: 6, extra: 55, wave: 3, waveSpeed: 6 },
@@ -114,7 +115,18 @@
 
   // A1：連擊倍率
   function comboMul(s) {
+    if (s.scoring !== 'combo') return 1;
     return Math.min(C.comboMax, Math.max(1, s.combo.count));
+  }
+  // 百分比計分（'pct'、'fixed'）：0～100 的整數。誤傷每個扣 C.pctPenalty。
+  // 'pct'：噴熄 ÷ 出現過的抽菸的人 × 撐了幾秒 ÷ 180（很早墜毀分數自然低）
+  // 'fixed'：每局出現同一批人，噴熄 ÷ 這一關全部的抽菸的人（沒出現就墜毀的也算沒噴到）
+  function percent(s) {
+    let base = 0;
+    if (s.scoring === 'pct') base = s.stats.seen ? (s.stats.hit / s.stats.seen) * Math.min(1, s.time / C.clearAt) : 0;
+    else if (s.scoring === 'fixed') base = s.stats.hit / Math.max(1, s.total, s.stats.seen);
+    else return null;
+    return Math.max(0, Math.min(100, Math.floor(base * 100 - s.stats.oops * C.pctPenalty)));
   }
   function breakCombo(s) {
     if (s.combo.count >= 2) s.events.push('comboBreak');
@@ -122,9 +134,13 @@
     s.combo.timer = 0;
   }
 
-  function createGame(seed = Date.now()) {
+  // opts.scoring：計分方式（測試用，之後選定一種）'flat' 每個 100｜'combo' 連擊倍率｜'pct' 淨化率×完成度｜'fixed' 固定關卡百分比
+  function createGame(seed = Date.now(), opts = {}) {
     return {
-      random: makeRandom(seed),
+      random: makeRandom(seed), // 出現什麼人、什麼障礙物（只用在出現的時候，所以同一個 seed 每局出現的東西一樣）
+      actRandom: makeRandom((seed ^ 0x5bd1e995) >>> 0), // 人的小動作（看手機、吐煙圈、狗停下來聞），和出現的東西分開
+      scoring: opts.scoring || 'flat',
+      total: opts.total || 0, // 'fixed'：這一關總共會出現幾個抽菸的人
       mode: 'play', // play → falling → over
       time: 0,
       score: 0,
@@ -557,7 +573,7 @@
   }
 
   function updatePeople(s, scroll, move) {
-    const r = s.random;
+    const r = s.actRandom;
     const green = signalGreen(s.time);
     const lights = s.obstacles.filter((o) => o.type === 'light');
     for (const p of s.smokers) {
@@ -785,7 +801,7 @@
 
   const api = {
     W, H, GROUND_Y, LANES, WALK_TOP, SKY_BOTTOM, DT, C, BIRD_TYPES, phaseAt, phaseMix, OBSTACLE_TYPES, COO_TEXT, SIGN_TEXTS, SIGN_W,
-    createGame, step, comboMul, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
+    createGame, step, comboMul, percent, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GameCore = api;
