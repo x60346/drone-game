@@ -61,6 +61,7 @@
     // 第四階段（E）：遊戲會結束
     clearAt: 180, // E1：撐到第 180 秒（夜晚結束）就通關
     crashKick: 110, // H2：最後一撞往上彈的速度（像素／秒）
+    bustScene: 5, // E2：被抓後播「拉遠到房間、警察破門」動畫的秒數，播完才出現報紙
     bustLimit: 6, // E2：噴錯幾個路人會被警察抓
     hpBonus: 300, // E1：通關時每剩一格血加幾分
   };
@@ -682,7 +683,7 @@
         d.y -= 45 * DT;
       }
       s.overTimer += DT;
-      if (s.overTimer >= 1.5) {
+      if (s.overTimer >= (s.mode === 'busted' ? C.bustScene : 1.5)) {
         s.mode = 'over';
         s.events.push('over');
       }
