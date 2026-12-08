@@ -378,12 +378,12 @@ test('T5 紅綠燈附近：紅燈停下來等，綠燈走比較快；遠離紅�
   assert.ok(Math.abs(moved(red, 100, 200) + C.walkSpeed) < 1e-6, '離紅綠燈遠的人照常走');
 });
 
-test('D1 每 15 秒加快 10%，最多 2 倍', () => {
+test('D1 每 7.5 秒加快 10%，最多 2 倍（12-08：整局縮短一半）', () => {
   assert.equal(G.speedMul(0), 1);
-  assert.equal(G.speedMul(14.9), 1);
-  assert.ok(Math.abs(G.speedMul(15) - 1.1) < 1e-9);
-  assert.ok(Math.abs(G.speedMul(75) - 1.5) < 1e-9);
-  assert.equal(G.speedMul(150), 2);
+  assert.equal(G.speedMul(7.4), 1);
+  assert.ok(Math.abs(G.speedMul(7.5) - 1.1) < 1e-9);
+  assert.ok(Math.abs(G.speedMul(37.5) - 1.5) < 1e-9);
+  assert.equal(G.speedMul(75), 2);
   assert.equal(G.speedMul(9999), 2);
 });
 
@@ -402,19 +402,20 @@ test('O1 斑鳩叫「咕固菇」，三個字一起出現在同一個對話框',
   assert.equal(maxBubbles, 1, '同時只有一個框');
 });
 
-test('D2 越後面，抽菸的人和障礙物各自越密（照飛過的距離算）；3 分鐘後不再變密', () => {
+test('D2 越後面，抽菸的人和障礙物各自越密（照飛過的距離算）；過了一局的長度後不再變密', () => {
+  const f = C.denseAt / 180; // 原本 180 秒最密，下面的秒數照比例縮放
   // 照「每飛 1000 像素出現幾個」算，扣掉捲動變快造成的影響，才看得出 D2 本身有沒有作用
   const count = { smokers: [0, 0, 0], obstacles: [0, 0, 0] }; // 0～60 秒、180～240 秒、300～360 秒
   const birds = [0, 0, 0]; // 鳥照時間出現，所以照每分鐘算
   const dist = [0, 0, 0];
-  const bucket = (t) => (t < 60 ? 0 : t >= 180 && t < 240 ? 1 : t >= 300 ? 2 : -1);
+  const bucket = (t) => ((t /= f), t < 60 ? 0 : t >= 180 && t < 240 ? 1 : t >= 300 ? 2 : -1);
   const clearAt = C.clearAt;
   C.clearAt = Infinity; // 這裡只看變密的規則，先不要通關（E1）
   try {
   for (let seed = 1; seed <= 5; seed++) {
     const s = G.createGame(seed);
     s.hp = 1e9;
-    for (let i = 0; i < Math.round(360 / DT); i++) {
+    for (let i = 0; i < Math.round((360 * f) / DT); i++) {
       const a = s.nextSmokerAt;
       const b = s.nextObstacleAt;
       const x = s.scrollX;
@@ -456,7 +457,18 @@ function freeSpan(rects, x0) {
   return Math.max(bestGap, SKY_BOTTOM - y);
 }
 
-test('O4 每一步都有上下空隙（10 個種子，各 6 分鐘）', () => {
+// 這裡只看障礙物的規則，先不要通關（E1：90 秒就結束，後面就沒東西了）
+function noClear(fn) {
+  const saved = C.clearAt;
+  C.clearAt = Infinity;
+  try {
+    fn();
+  } finally {
+    C.clearAt = saved;
+  }
+}
+
+test('O4 每一步都有上下空隙（10 個種子，各 6 分鐘）', () => noClear(() => {
   for (let seed = 1; seed <= 10; seed++) {
     const s = G.createGame(seed);
     s.hp = 1e9;
@@ -470,13 +482,15 @@ test('O4 每一步都有上下空隙（10 個種子，各 6 分鐘）', () => {
       }
     }
   }
-});
+}));
 
 // 正常玩的時候，150 秒後就是夜晚（只有蝙蝠），麻雀、斑鳩只在前面比較慢、比較少的時候出現。
 // 把時段固定住再跑一次，檢查麻雀、斑鳩在最快、最多的時候也一直有路（N1 之前的 O4 範圍）
 for (const [name, phase] of [['一直是白天', { dusk: 1e9, night: 1e9 }], ['一直是黃昏', { dusk: 0, night: 1e9 }]]) {
   test(`O4 ${name}（麻雀、斑鳩、蝙蝠混著）也每一步都有上下空隙（5 個種子，各 6 分鐘）`, () => {
     const saved = { ...C.phase };
+    const savedClear = C.clearAt;
+    C.clearAt = Infinity; // 先不要通關
     Object.assign(C.phase, phase);
     try {
       for (let seed = 1; seed <= 5; seed++) {
@@ -493,11 +507,12 @@ for (const [name, phase] of [['一直是白天', { dusk: 1e9, night: 1e9 }], ['�
       }
     } finally {
       Object.assign(C.phase, saved);
+      C.clearAt = savedClear;
     }
   });
 }
 
-test('O4 兩個固定障礙物（紅綠燈、行道樹、吊車、招牌）至少相隔 80 像素', () => {
+test('O4 兩個固定障礙物（紅綠燈、行道樹、吊車、招牌）至少相隔 80 像素', () => noClear(() => {
   for (let seed = 1; seed <= 10; seed++) {
     const s = G.createGame(seed);
     s.hp = 1e9;
@@ -514,7 +529,7 @@ test('O4 兩個固定障礙物（紅綠燈、行道樹、吊車、招牌）至�
       }
     }
   }
-});
+}));
 
 test('K3 60Hz 和 144Hz 螢幕，遊戲前進的步數一樣', () => {
   const count = (hz, seconds) => {
@@ -926,17 +941,17 @@ test('P2 遊戲裡出現的藍白拖阿伯，進畫面後最多 0.9 秒就吐第
 });
 
 // ---------- 第三階段：時段（N）、手機搖桿（R） ----------
-test('N1 60 秒轉黃昏、120 秒轉夜晚，每次 8 秒慢慢變色，之後一直是夜晚', () => {
+test('N1 30 秒轉黃昏、60 秒轉夜晚，每次 5 秒慢慢變色，之後一直是夜晚（12-08：30 秒就換階段）', () => {
   assert.equal(G.phaseAt(0), 'day');
-  assert.equal(G.phaseAt(59.9), 'day');
-  assert.equal(G.phaseAt(60), 'dusk');
-  assert.equal(G.phaseAt(119.9), 'dusk');
-  assert.equal(G.phaseAt(120), 'night');
+  assert.equal(G.phaseAt(29.9), 'day');
+  assert.equal(G.phaseAt(30), 'dusk');
+  assert.equal(G.phaseAt(59.9), 'dusk');
+  assert.equal(G.phaseAt(60), 'night');
   assert.equal(G.phaseAt(9999), 'night');
-  assert.deepEqual(G.phaseMix(30), { from: 'day', to: 'dusk', t: 0 });
-  assert.deepEqual(G.phaseMix(64), { from: 'day', to: 'dusk', t: 0.5 });
-  assert.deepEqual(G.phaseMix(90), { from: 'day', to: 'dusk', t: 1 });
-  assert.deepEqual(G.phaseMix(124), { from: 'dusk', to: 'night', t: 0.5 });
+  assert.deepEqual(G.phaseMix(20), { from: 'day', to: 'dusk', t: 0 });
+  assert.deepEqual(G.phaseMix(32.5), { from: 'day', to: 'dusk', t: 0.5 });
+  assert.deepEqual(G.phaseMix(45), { from: 'day', to: 'dusk', t: 1 });
+  assert.deepEqual(G.phaseMix(62.5), { from: 'dusk', to: 'night', t: 0.5 });
   assert.deepEqual(G.phaseMix(500), { from: 'dusk', to: 'night', t: 1 });
 });
 
@@ -1027,13 +1042,13 @@ test('R2 手機搖桿：拖越遠飛越快，最快和鍵盤一樣', () => {
 });
 
 // ---------- 第四階段：遊戲會結束（E） ----------
-test('E1 撐到第 180 秒就通關：剩下的血每格加 300 分，無人機飛走，1.5 秒後結束', () => {
+test('E1 撐到第 90 秒就通關（12-08：原本 180）：剩下的血每格加 300 分，無人機飛走，1.5 秒後結束', () => {
   const s = quiet();
   s.hp = 2;
   s.score = 500;
-  s.time = 179.5; // 180 秒是使用者定的
+  s.time = 89.5; // 90 秒是使用者定的（原本 180，12-08 縮短一半）
   run(s, idle(), 0.4);
-  assert.equal(s.mode, 'play', '還沒到 180 秒');
+  assert.equal(s.mode, 'play', '還沒到 90 秒');
   run(s, idle(), 0.2);
   assert.equal(s.mode, 'clearing');
   assert.deepEqual(s.ending, { kind: 'clear' });
@@ -1175,7 +1190,7 @@ test('A1 噴錯路人、撞到東西，連擊歸零', () => {
 });
 
 // ---------- 百分比計分、固定關卡（try/modes） ----------
-test('汙染條 smog：沒噴的人進畫面 1 秒後開始冒煙，每人最多 +1；噴熄就停；空氣品質 ＝ 100 － 汙染', () => {
+test('汙染條 smog：沒噴的人進畫面 1 秒後開始冒煙，每人最多 +2；噴熄就停；空氣品質 ＝ 100 － 汙染', () => {
   const s = quiet();
   s.scoring = 'smog';
   const a = G.createGame(5, { scoring: 'smog' });
@@ -1186,11 +1201,11 @@ test('汙染條 smog：沒噴的人進畫面 1 秒後開始冒煙，每人最多
     s.smokers.push({ x, y: 130, state: 'smoking', seen: true, age: 0, move: 'stand', look: 0, walk: 0 });
   }
   const before = s.smog;
-  for (let i = 0; i < 60; i++) G.step(s, idle());
-  assert.ok(s.smog - before < 0.05, '進畫面 1 秒內還沒冒煙');
+  for (let i = 0; i < 59; i++) G.step(s, idle());
+  assert.ok(s.smog - before < 0.01, '進畫面 1 秒內還沒冒煙');
   for (let i = 0; i < 60 * 2; i++) G.step(s, idle());
   assert.ok(s.smokers.every((p) => p.x > 0), '人還在畫面裡');
-  assert.ok(Math.abs(s.smog - before - 2) < 0.05, '兩個人各最多 +1，共 +2：' + (s.smog - before));
+  assert.ok(Math.abs(s.smog - before - 4) < 0.05, '兩個人各最多 +2，共 +4：' + (s.smog - before));
   s.smog = 37.4;
   assert.equal(G.percent(s), 62, '空氣品質 ＝ 100 － 汙染（無條件捨去）');
   // 噴熄就停
@@ -1204,7 +1219,7 @@ test('汙染條 smog：墜毀時剩下沒巡邏的時間，汙染照比例漲到
   const s = quiet();
   s.scoring = 'smog';
   s.smog = 20;
-  s.time = 90; // 撐了一半
+  s.time = C.clearAt / 2; // 撐了一半
   G.endSmog(s);
   assert.equal(s.smogEnd, 60, '20 ＋ (100－20) × 一半 ＝ 60');
   assert.equal(G.percent(s), 40, '墜毀的當下就是最後成績（最高分在這時候存）');
