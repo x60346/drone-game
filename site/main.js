@@ -4,39 +4,12 @@
 (function () {
   const G = window.GameCore;
   const { W, H, C } = G;
-  // ---------- 測試設定（12-08 使用者要：每局可以選計分方式，方便比較；決定路線後整段刪除） ----------
-  const SET_KEY = 'smoke-patrol-test-mode';
-  const SCORINGS = {
-    flat: '每個 100 分',
-    combo: '連擊倍率',
-    smog: '空氣汙染條',
-    fixed: '百分比：固定關卡',
-  };
-  const settings = { scoring: 'flat', pages: true };
-  try {
-    Object.assign(settings, JSON.parse(localStorage.getItem(SET_KEY) || '{}'));
-  } catch {
-    /* 讀不到就用預設 */
-  }
-  if (!SCORINGS[settings.scoring]) settings.scoring = 'flat';
-  const isPct = () => settings.scoring === 'smog' || settings.scoring === 'fixed';
-  // 每種計分方式各自記最高分；「每個 100 分」和基本版共用原本的紀錄
-  const bestKey = () => (settings.scoring === 'flat' ? 'smoke-patrol-best' : 'smoke-patrol-best-' + settings.scoring);
-  // 這局的成績：百分比模式是 0～100 的百分比，其他是分數
-  const result = (g) => (isPct() ? G.percent(g) || 0 : g.score);
-  const fmt = (v) => (isPct() ? v + '%' : String(v));
-  const FIXED_SEED = 20261208; // 固定關卡：每局都是同一批人
-  let fixedTotalCache = 0;
-  function fixedTotal() {
-    // 先在背景跑一遍整關（不噴人），數這一關總共出現幾個抽菸的人
-    if (fixedTotalCache) return fixedTotalCache;
-    const s = G.createGame(FIXED_SEED);
-    s.hp = 1e9;
-    const still = { up: false, down: false, left: false, right: false, fire: false, aimX: 0, aimY: 0 };
-    while (s.mode === 'play' && s.time < C.clearAt + 1) G.step(s, still);
-    fixedTotalCache = s.stats.seen;
-    return fixedTotalCache;
-  }
+  // ---------- 計分：空氣汙染條（12-08 使用者選定；測試設定已刪除） ----------
+  // 沒噴到、走出畫面的抽菸的人讓汙染上升；成績是空氣品質 ＝ 100 － 汙染（%）
+  const SCORING = 'smog';
+  const BEST_KEY = 'smoke-patrol-best-smog';
+  const result = (g) => G.percent(g) || 0;
+  const fmt = (v) => v + '%';
 
   const stage = document.getElementById('stage');
   const canvas = document.getElementById('game');
@@ -51,14 +24,14 @@
   // ---------- 最高分（S2） ----------
   function readBest() {
     try {
-      return Math.max(0, Number(localStorage.getItem(bestKey())) || 0);
+      return Math.max(0, Number(localStorage.getItem(BEST_KEY)) || 0);
     } catch {
       return 0; // 瀏覽器不允許存資料時，照樣可以玩
     }
   }
   function writeBest(v) {
     try {
-      localStorage.setItem(bestKey(), String(v));
+      localStorage.setItem(BEST_KEY, String(v));
     } catch {
       /* 存不進去就算了 */
     }
@@ -66,7 +39,7 @@
   let best = readBest();
   // 別的分頁破紀錄時，這一頁顯示的最高分也跟著更新
   window.addEventListener('storage', (e) => {
-    if (e.key !== bestKey()) return;
+    if (e.key !== BEST_KEY) return;
     best = Math.max(best, readBest());
     for (const el of document.querySelectorAll('[data-best]')) el.textContent = fmt(best);
   });
@@ -117,7 +90,7 @@
       if (mode === 'play') setMode('paused');
       else if (mode === 'paused') setMode('play');
     }
-    if (e.code === 'Space' && !settingsOpen()) tryStart();
+    if (e.code === 'Space') tryStart();
   });
   window.addEventListener('keyup', (e) => {
     if (KEYMAP[e.code]) keys.delete(e.code);
@@ -138,7 +111,7 @@
   });
   stage.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (e.target && e.target.closest && e.target.closest('button, .settings')) return; // 按鈕、測試設定自己處理
+    if (e.target && e.target.closest && e.target.closest('button')) return; // 按鈕自己處理
     e.preventDefault();
     const p = toGame(e);
     mouse.x = p.x;
@@ -255,7 +228,7 @@
       document.documentElement.classList.add('touch');
       fit();
     }
-    if (e.target && e.target.closest && e.target.closest('button, .settings')) return; // 讓按鈕（暫停、靜音、怎麼玩）和測試設定自己處理
+    if (e.target && e.target.closest && e.target.closest('button')) return; // 讓按鈕（暫停、靜音、怎麼玩）自己處理
     e.preventDefault(); // 不要再送一次滑鼠事件，也不要捲動、縮放
     for (const t of e.changedTouches) {
       if (mode === 'paused') {
@@ -360,7 +333,6 @@
     const mb = document.getElementById('muteBtn');
     if (mb) mb.hidden = m === 'tutorial' || m === 'over'; // 教學、報紙上不放，免得擋到字
     for (const el of document.querySelectorAll('[data-best]')) el.textContent = fmt(best);
-    if (m === 'title') showSettingsLine();
     if (m === 'over') {
       document.querySelector('[data-score]').textContent = fmt(result(game));
       document.querySelector('[data-new]').hidden = !newRecord;
@@ -371,14 +343,11 @@
   function tryStart() {
     if (mode === 'tutorial') return nextTut(); // 教學：點一下看下一張
     if (mode === 'title' && !tutSeen()) return openTut(true); // 第一次玩先看教學
-    if (settingsOpen()) return;
     if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > PAPER_LOCK)) startGame(); // 報紙拍下去之後才能再玩
   }
   const PAPER_LOCK = 1300; // 報紙 0.95 秒拍下去，再等一下才能點
   function startGame() {
-    const fixed = settings.scoring === 'fixed';
-    const urlSeed = Number(new URLSearchParams(location.search).get('seed'));
-    game = G.createGame(fixed && !(urlSeed > 0) ? FIXED_SEED : seedFromUrl(), { scoring: settings.scoring, total: fixed ? fixedTotal() : 0 });
+    game = G.createGame(seedFromUrl(), { scoring: SCORING });
     best = readBest();
     resetFx();
     bust.snap = null;
@@ -431,7 +400,6 @@
     for (const ev of game.events) {
       if (ev === 'hit') {
         hitPitch = G.comboMul(game); // A2：連擊越高，叮咚越高音
-        if (game.combo.count >= 2) fx.comboPulse = 0.2;
       }
       if (SOUNDS[ev]) sfx(ev);
       if (ev === 'hurt' && game.mode === 'play') shake(0.2, 2, 0.06); // 前兩下：小震、閃一下
@@ -477,21 +445,6 @@
     4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001010010010',
     8: '111101111101111', 9: '111101111001111', '+': '000010111010000', '-': '000000111000000', x: '000101010101000', '%': '101001010100101',
   };
-  // 放大的點陣字（連擊倍率用）
-  function bigText(str, x, y, color, k) {
-    let cx = Math.round(x);
-    for (const ch of String(str)) {
-      const g = FONT[ch];
-      if (g) {
-        for (let i = 0; i < 15; i++) {
-          if (g[i] !== '1') continue;
-          rect(cx + (i % 3) * k + 1, y + Math.floor(i / 3) * k + 1, k, k, PAL.textShade);
-          rect(cx + (i % 3) * k, y + Math.floor(i / 3) * k, k, k, color);
-        }
-      }
-      cx += 4 * k;
-    }
-  }
   function text(str, x, y, color) {
     let cx = Math.round(x);
     for (const ch of String(str)) {
@@ -858,21 +811,17 @@
     if (!opts.photo || opts.drone) drawDrone(g);
     for (const p of g.popups) text(p.text, p.x - 2, p.y, p.bad ? '#ff4040' : '#f8e040'); // 扣分是紅色
     if (opts.photo) return;
-    if (g.scoring === 'smog') drawSmog(g);
+    drawSmog(g);
     for (let i = 0; i < C.hp; i++) heart(4 + i * 9, 4, i < g.hp); // H1
     drawOops(g);
-    if (g.scoring !== 'smog') {
-      const sc = isPct() ? (G.percent(g) || 0) + '%' : String(g.score);
-      text(sc, W - 4 - sc.length * 4, 4, PAL.text); // S1（百分比模式顯示目前的百分比）
-    }
-    drawCombo(g);
+
   }
 
 
   // ---------- 打擊感（12-08 試玩：最後一下要最有感覺；噴錯要看得出來） ----------
   const fx = {};
   function resetFx() {
-    Object.assign(fx, { stop: 0, shake: 0, amp: 0, flash: 0, oops: 0, comboPulse: 0, fallAge: 0, bits: [] });
+    Object.assign(fx, { stop: 0, shake: 0, amp: 0, flash: 0, oops: 0, fallAge: 0, bits: [] });
   }
   resetFx();
   function shake(t, amp, flash = 0) {
@@ -902,7 +851,6 @@
     fx.shake = Math.max(0, fx.shake - dt);
     fx.flash = Math.max(0, fx.flash - dt);
     fx.oops = Math.max(0, fx.oops - dt);
-    fx.comboPulse = Math.max(0, fx.comboPulse - dt);
     for (const b of fx.bits) {
       b.vy += 260 * dt;
       b.x += b.vx * dt;
@@ -937,25 +885,8 @@
     const sy = s ? Math.round((Math.random() * 2 - 1) * s) : 0;
     canvas.style.transform = s ? `translate(${sx * scale}px, ${sy * scale}px)` : '';
   }
-  // A2：連擊倍率：分數下面大大的「x3」，下面一條時間條，快斷掉時閃
-  const COMBO_COLORS = ['#ffffff', '#ffffff', '#f8e040', '#f8b030', '#f87830', '#ff4040'];
-  function drawCombo(g) {
-    if (!g.combo || g.combo.count < 2) return;
-    const mul = G.comboMul(g);
-    const k = fx.comboPulse > 0 ? 3 : 2;
-    const str = 'x' + mul;
-    const w = str.length * 4 * k;
-    const left = g.combo.timer / C.comboWindow;
-    if (left < 0.3 && Math.floor(performance.now() / 100) % 2 === 0) return; // 快斷了：閃
-    bigText(str, W - 4 - w, 12, COMBO_COLORS[mul], k);
-    const bw = 22;
-    rect(W - 4 - bw, 12 + 6 * k, bw, 2, 'rgba(32, 48, 72, 0.6)');
-    rect(W - 4 - bw, 12 + 6 * k, Math.max(1, Math.round(bw * left)), 2, COMBO_COLORS[mul]);
-    if (g.combo.count > mul) text(String(g.combo.count), W - 4 - bw - 2 - String(g.combo.count).length * 4, 12 + 6 * k - 2, PAL.text); // 超過 5 連還是記著幾連
-  }
-
-  // 汙染條（測試中的計分方式）：整個畫面蒙上一層灰黃的霧，上方中間一條汙染程度
-// 左邊笑臉（空氣好）、右邊戴口罩咳嗽的臉（空氣壞）（12-08：原本只有一朵煙，看不出是汙染條）
+  // 汙染條：整個畫面蒙上一層灰黃的霧，上方中間一條汙染程度
+  // 左邊笑臉（空氣好）、右邊戴口罩咳嗽的臉（空氣壞）（12-08：原本只有一朵煙，看不出是汙染條）
   // k 外框、f 臉、e 眼睛嘴巴、m 口罩
   const AIR_GOOD = ['.kkkkk.', 'kfffffk', 'kfefefk', 'kfffffk', 'kefffek', 'kfeeefk', '.kkkkk.'];
   const AIR_BAD = ['.kkkkk.', 'kfffffk', 'kefffek', 'kfefefk', 'kmmmmmk', 'kmmmmmk', '.kkkkk.'];
@@ -1345,29 +1276,19 @@
     return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 星期${'日一二三四五六'[d.getDay()]}`;
   }
   const $ = (sel) => document.querySelector(sel);
-  // B：分數決定登在哪一版（門檻先猜，試玩後再調：一局 90 秒大約出現 60 個抽菸的人）
+  // B：空氣品質決定登在哪一版（門檻先猜，試玩後再調）
   const PAGES = [
-    { min: 12500, tier: 'extra', label: '號外！', name: '號外' },
-    { min: 5000, tier: 'front', label: 'A1 頭版', name: '頭版' },
-    { min: 1500, tier: 'society', label: 'A8 社會版', name: '社會版' },
-    { min: 0, tier: 'local', label: 'B6 地方版', name: '地方版' },
-  ];
-  const PAGES_PCT = [
     { min: 90, tier: 'extra', label: '號外！', name: '號外' },
     { min: 70, tier: 'front', label: 'A1 頭版', name: '頭版' },
     { min: 40, tier: 'society', label: 'A8 社會版', name: '社會版' },
     { min: 0, tier: 'local', label: 'B6 地方版', name: '地方版' },
   ];
   // ㄅ級分（12-08，台灣 YouTuber 的注音評分）：ㄅ 最好，接著 ㄆ、ㄇ、ㄈ、ㄉ。上面三級和報紙版面同一條線
-  const GRADES = [[12500, 90, 'ㄅ'], [5000, 70, 'ㄆ'], [1500, 40, 'ㄇ'], [500, 15, 'ㄈ'], [0, 0, 'ㄉ']];
-  function gradeFor(score) {
-    const pct = isPct();
-    return GRADES.find(([pts, p]) => score >= (pct ? p : pts))[2] + '級分';
-  }
+  const GRADES = [[90, 'ㄅ'], [70, 'ㄆ'], [40, 'ㄇ'], [15, 'ㄈ'], [0, 'ㄉ']];
+  const gradeFor = (pct) => GRADES.find(([min]) => pct >= min)[1] + '級分';
   function pageFor(score) {
-    const list = isPct() ? PAGES_PCT : PAGES;
-    const i = list.findIndex((p) => score >= p.min);
-    return { ...list[i], next: i > 0 ? list[i - 1] : null };
+    const i = PAGES.findIndex((p) => score >= p.min);
+    return { ...PAGES[i], next: i > 0 ? PAGES[i - 1] : null };
   }
   function showPaper(g) {
     const t = endingText(g.ending);
@@ -1380,23 +1301,17 @@
     set('[data-sub]', t.sub);
     set('[data-caption]', t.cap);
     set('[data-score]', fmt(result(g)));
-    set('[data-score-label]', g.scoring === 'smog' ? '空氣品質' : g.scoring === 'fixed' ? '淨化率' : '分數');
-    set('[data-hits]', `${g.stats.hit}／${g.scoring === 'fixed' ? Math.max(g.total, g.stats.seen) : g.stats.seen}`); // 固定關卡：分母是這一關全部的人
+    set('[data-hits]', `${g.stats.hit}／${g.stats.seen}`);
     set('[data-oops]', g.stats.oops);
     set('[data-combo]', g.stats.maxCombo || 0);
     const page = pageFor(result(g));
-    set('[data-page]', settings.pages ? page.label : '');
+    set('[data-page]', page.label);
     set('[data-grade]', gradeFor(result(g)));
     const goal = $('[data-goal]');
     if (goal) {
-      goal.hidden = !page.next || !settings.pages;
+      goal.hidden = !page.next;
       const gap = page.next ? page.next.min - result(g) : 0;
-      goal.textContent = page.next ? (isPct() ? `再 ${gap}% 就能登上${page.next.name}` : `再 ${gap.toLocaleString()} 分就能登上${page.next.name}`) : '';
-    }
-    const bonus = $('[data-bonus]');
-    if (bonus) {
-      bonus.hidden = !g.bonus || isPct(); // 百分比模式不算剩血加分
-      bonus.textContent = g.bonus ? `平安歸來 +${g.bonus}（剩 ${g.bonus / C.hpBonus} 格血 ×${C.hpBonus}）` : '';
+      goal.textContent = page.next ? `再 ${gap}% 就能登上${page.next.name}` : '';
     }
     const pc = document.getElementById('photo');
     if (pc && pc.getContext) {
@@ -1404,7 +1319,7 @@
       draw(); // 照片是借遊戲畫面畫的，畫完把遊戲畫面畫回來
     }
     const paper = document.getElementById('paper');
-    if (paper && paper.dataset) paper.dataset.tier = settings.pages ? page.tier : '';
+    if (paper && paper.dataset) paper.dataset.tier = page.tier;
     if (paper) {
       const over = document.getElementById('over');
       paper.classList.remove('fly');
@@ -1599,7 +1514,7 @@
     },
     {
       title: '噴熄抽菸的人，避開障礙物',
-      text: () => ['噴中抽菸的人 +100 分', '撞到鳥、樹、煙圈等障礙物扣 1 格血，扣完就墜毀'],
+      text: () => ['漏掉抽菸的人，上面的汙染條會變髒', '撞到鳥、樹、煙圈等障礙物扣 1 格血，扣完就墜毀'],
       draw() {
         const s = photoScene({ time: 20, scrollX: 900 }, { mode: 'play' });
         s.drone = { x: 30, y: 40, vy: 0 };
@@ -1609,7 +1524,6 @@
         const p = person(2, 86, 1);
         s.smokers = [p];
         s.obstacles = [tree, bird, ringO];
-        s.popups = [{ x: p.x, y: p.y - 12, t: 0.8, text: '+100' }];
         stream(s, p.x + 4, p.y + 8);
         renderGame(s, { photo: true, drone: true });
         // 每個障礙物只畫一個框（樹的判定是好幾塊，玩家不需要知道），框住整個東西
@@ -1624,7 +1538,7 @@
     },
     {
       title: '不要噴到無辜路人',
-      text: () => ['沒抽菸的人噴到 -50 分，噴錯 6 個會被警察抓走', '撐到天亮（90 秒）就通關！'],
+      text: () => ['沒抽菸的人不能噴，噴錯 6 個會被警察抓走', '撐到天亮（90 秒）就通關！'],
       draw() {
         const s = photoScene({ time: 70, scrollX: 1500 }, { mode: 'play' });
         s.drone = { x: 60, y: 46, vy: 0 };
@@ -1691,42 +1605,6 @@
   }
   const howBtn = document.getElementById('howBtn');
   if (howBtn) howBtn.addEventListener('click', () => openTut(false));
-
-  // ---------- 測試設定面板 ----------
-  const setPanel = document.getElementById('settings');
-  function settingsOpen() {
-    return !!(setPanel && !setPanel.hidden);
-  }
-  function showSettingsLine() {
-    const el = document.querySelector('[data-setline]');
-    if (el) el.textContent = `測試：${SCORINGS[settings.scoring]}${settings.pages ? '．報紙分版面' : ''}`;
-  }
-  function openSettings() {
-    if (!setPanel) return;
-    for (const el of setPanel.querySelectorAll('input[name=scoring]')) el.checked = el.value === settings.scoring;
-    const pg = setPanel.querySelector('input[name=pages]');
-    if (pg) pg.checked = settings.pages;
-    setPanel.hidden = false;
-  }
-  function closeSettings() {
-    if (!setPanel) return;
-    const pick = setPanel.querySelector('input[name=scoring]:checked');
-    if (pick) settings.scoring = pick.value;
-    const pg = setPanel.querySelector('input[name=pages]');
-    if (pg) settings.pages = pg.checked;
-    try {
-      localStorage.setItem(SET_KEY, JSON.stringify(settings));
-    } catch {
-      /* 存不進去，這次有效就好 */
-    }
-    setPanel.hidden = true;
-    best = readBest();
-    setMode('title');
-  }
-  const setBtn = document.getElementById('setBtn');
-  if (setBtn) setBtn.addEventListener('click', openSettings);
-  const setDone = document.getElementById('setDone');
-  if (setDone) setDone.addEventListener('click', closeSettings);
 
   setMode('title');
   // 字型載入後再開始畫（招牌和斑鳩叫聲要用）；載入失敗也照樣開始

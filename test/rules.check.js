@@ -1312,29 +1312,42 @@ test('A1 噴錯路人、撞到東西，連擊歸零', () => {
 });
 
 // ---------- 百分比計分、固定關卡（try/modes） ----------
-test('汙染條 smog：沒噴的人進畫面 1 秒後開始冒煙，每人最多 +2.5；噴熄就停；空氣品質 ＝ 100 － 汙染', () => {
+test('汙染條 smog（12-08 第二版）：只有沒噴到、走出畫面的人才 +汙染；噴得早晚不影響；空氣品質 ＝ 100 － 汙染', () => {
   const s = quiet();
   s.scoring = 'smog';
-  const a = G.createGame(5, { scoring: 'smog' });
-  assert.equal(a.smog, 0);
-  // 兩個人站在畫面中間抽菸
+  assert.equal(G.createGame(5, { scoring: 'smog' }).smog, 0);
+  // 三個人站在畫面裡：一直待在畫面裡不算汙染
   s.smokers = [];
-  for (const x of [190, 225]) {
-    s.smokers.push({ x, y: 130, state: 'smoking', seen: true, age: 0, move: 'stand', look: 0, walk: 0 });
+  for (const x of [30, 60, 200]) s.smokers.push({ x, y: 130, state: 'smoking', seen: true, age: 0, move: 'stand', look: 0, walk: 0 });
+  run(s, idle(), 0.5);
+  assert.equal(s.smog, 0, '還在畫面裡的不算');
+  // 噴熄第一個，讓三個都捲出畫面左邊
+  s.smokers[0].state = 'fleeing';
+  s.smokers[0].hitT = 0;
+  let missed = 0;
+  for (let i = 0; i < 60 * 5; i++) {
+    G.step(s, idle());
+    missed += s.events.filter((e) => e === 'missed').length;
+    s.events.length = 0;
   }
-  const before = s.smog;
-  for (let i = 0; i < 59; i++) G.step(s, idle());
-  assert.ok(s.smog - before < 0.01, '進畫面 1 秒內還沒冒煙');
-  for (let i = 0; i < 60 * 2; i++) G.step(s, idle());
-  assert.ok(s.smokers.every((p) => p.x > 0), '人還在畫面裡');
-  assert.ok(Math.abs(s.smog - before - 5) < 0.05, '兩個人各最多 +2.5，共 +5：' + (s.smog - before));
+  assert.ok(Math.abs(s.smog - 2 * C.smog.miss) < 1e-9, '兩個沒噴到的跑掉：' + s.smog);
+  assert.equal(missed, 2, '每個跑掉的人只算一次');
+  // 還沒走進畫面就不算（從右邊外面生出來的人）
+  const t = quiet();
+  t.scoring = 'smog';
+  t.smokers.push({ x: W + 10, y: 130, state: 'smoking', age: 0, move: 'walk', look: 0, walk: 1 });
+  run(t, idle(), 1);
+  assert.equal(t.smog, 0, '沒進過畫面的不算');
+  // 從左邊後面衝上來的飆車族：進畫面前不算，從右邊騎出去才算
+  const b = quiet();
+  b.scoring = 'smog';
+  b.smokers.push({ kind: 'smoker', x: -18, y: LANES[2] - 14, h: 14, w: 16, lane: 2, move: 'ride', look: 4, walk: 1, face: 0, state: 'smoking', age: 0 });
+  G.step(b, idle());
+  assert.equal(b.smog, 0, '還在左邊外面');
+  run(b, idle(), 3);
+  assert.ok(Math.abs(b.smog - C.smog.miss) < 1e-9, '騎出右邊：' + b.smog);
   s.smog = 37.4;
   assert.equal(G.percent(s), 62, '空氣品質 ＝ 100 － 汙染（無條件捨去）');
-  // 噴熄就停
-  s.smokers = [{ x: 120, y: 130, state: 'fleeing', seen: true, age: 0, move: 'stand', look: 0, walk: 0, hitT: 0 }];
-  const s2 = s.smog;
-  for (let i = 0; i < 60 * 3; i++) G.step(s, idle());
-  assert.equal(s.smog, s2, '跑走的人不冒煙');
 });
 
 test('汙染條 smog：墜毀時剩下沒巡邏的時間，汙染照比例漲到 100', () => {
@@ -1350,7 +1363,7 @@ test('汙染條 smog：墜毀時剩下沒巡邏的時間，汙染照比例漲到
   assert.equal(s.smogEnd, 20, '撐到最後就不會再漲');
 });
 
-test('汙染條 smog：整關一個都沒噴，汙染接近 100；全部噴熄是 0', () => {
+test('汙染條 smog：整關一個都沒噴，汙染接近 100；全部噴熄是 0（空氣品質 100%）', () => {
   const run = (shoot) => {
     const s = G.createGame(20261208, { scoring: 'smog' });
     s.hp = 1e9;
@@ -1360,7 +1373,7 @@ test('汙染條 smog：整關一個都沒噴，汙染接近 100；全部噴熄�
     }
     return s.smog;
   };
-  assert.ok(run(false) >= 90, '都沒噴：' + run(false));
+  assert.ok(run(false) >= 80, '都沒噴：' + run(false));
   assert.equal(run(true), 0);
 });
 
