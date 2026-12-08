@@ -52,7 +52,7 @@
   /* 報紙：新聞紙的米白底、黑字，斜斜貼在畫面上 */
   #over { background: rgba(16, 24, 40, .6); --tilt: 7deg; }
   /* 報紙貼上去那一下，整個畫面震一下（E5） */
-  #over.slam { animation: slam .32s 1.46s linear both; }
+  #over.slam { animation: slam .32s .95s linear both; }
   @keyframes slam {
     0%, 100% { transform: none; }
     20% { transform: translate(calc(var(--ps) * -3px), calc(var(--ps) * 2px)); }
@@ -76,7 +76,7 @@
     background-size: 100% 100%;
     border: calc(var(--ps) * 4px) solid #ebe5d4;
   }
-  .paper.fly { animation: fly 1.7s both; transform-origin: 50% 50%; }
+  .paper.fly { animation: fly 1.1s both; transform-origin: 50% 50%; }
   @keyframes fly {
     0% { transform: perspective(calc(var(--ps) * 400px)) translate(35%, -70%) rotate(20deg) rotateX(84deg) scale(.03); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
     24% { transform: perspective(calc(var(--ps) * 400px)) translate(-18%, -55%) rotate(-15deg) rotateX(76deg) scale(.1); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }

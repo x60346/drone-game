@@ -473,14 +473,14 @@ test('E5 通關：報紙寫通關標題，剩下的血加多少分、為什麼�
   assert.ok(t.others['[data-bonus]'].textContent.includes('剩 3 格血'), t.others['[data-bonus]'].textContent);
 });
 
-test('E5 被抓：報紙寫被抓的標題；報紙拍下去（1.8 秒）之前點了不會馬上重來', async () => {
+test('E5 被抓：報紙寫被抓的標題；報紙拍下去（1.3 秒）之前點了不會馬上重來', async () => {
   const t = await started();
   await endGame(t, (g) => {
     g.mode = 'busted';
     g.ending = { kind: 'busted' };
   });
   assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '警察逮捕惡作劇慣犯');
-  t.wait(1700);
+  t.wait(1200);
   t.key('keydown', 'Space');
   assert.equal(t.api.mode, 'over', '還在看報紙');
   t.wait(200);

@@ -340,7 +340,7 @@
     if (mode === 'title' && !tutSeen()) return openTut(true); // 第一次玩先看教學
     if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > PAPER_LOCK)) startGame(); // 報紙拍下去之後才能再玩
   }
-  const PAPER_LOCK = 1800; // 報紙 1.5 秒拍下去，再等一下才能點
+  const PAPER_LOCK = 1300; // 報紙 0.95 秒拍下去，再等一下才能點
   function startGame() {
     game = G.createGame(seedFromUrl());
     resetFx();
@@ -1175,7 +1175,7 @@
       if (over) over.classList.add('slam');
     }
     sfx('flutter');
-    sfx('paper', 1.46); // 拍下去的那一下（動畫 86% ≈ 1.46 秒）
+    sfx('paper', 0.95); // 拍下去的那一下（動畫 86% ≈ 0.95 秒）
   }
 
   // ---------- 音效（B）：用程式產生的古早味電子音，沒有版權問題 ----------
@@ -1234,7 +1234,7 @@
     busted: (a, t) => [880, 660, 440, 220].forEach((f, i) => tone(a, t + i * 0.12, f, 0.1, 'square', 0.05)), // 被抓：畫面變糊「嗶嗶嗶嗶」往下
     door: (a, t) => { noise(a, t, 0.3, 0.6, 600); tone(a, t, 70, 0.25, 'square', 0.15, 35); }, // 破門：砰！
     siren: (a, t) => { for (let i = 0; i < 4; i++) tone(a, t + i * 0.25, i % 2 ? 660 : 880, 0.24, 'square', 0.05); }, // 警笛
-    flutter: (a, t) => { for (let i = 0; i < 5; i++) noise(a, t + i * 0.2, 0.12, 0.05, 1800 + (i % 2) * 900); }, // 報紙飄下來：沙沙
+    flutter: (a, t) => { for (let i = 0; i < 4; i++) noise(a, t + i * 0.2, 0.12, 0.05, 1800 + (i % 2) * 900); }, // 報紙飄下來：沙沙
     paper: (a, t) => { noise(a, t, 0.18, 0.45, 2200); tone(a, t, 140, 0.16, 'square', 0.12, 60); }, // 報紙拍下去：啪！
   };
   function sfx(name, delay = 0) {
