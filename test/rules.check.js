@@ -1227,16 +1227,14 @@ test('汙染條 smog：整關一個都沒噴，汙染接近 100；全部噴熄�
   assert.equal(run(true), 0);
 });
 
-test('百分比 fixed：(噴熄 － 誤傷) ÷ 這一關全部的抽菸的人；沒通關也照算', () => {
+test('百分比 fixed：噴熄 ÷ 這一關全部的抽菸的人；噴錯人不扣；沒通關也照算', () => {
   const s = quiet();
   s.scoring = 'fixed';
   s.total = 110;
-  s.stats = { seen: 20, hit: 12, oops: 1, maxCombo: 0 };
-  assert.equal(G.percent(s), 10, '(12－1)/110 = 10%');
+  s.stats = { seen: 20, hit: 11, oops: 1, maxCombo: 0 };
+  assert.equal(G.percent(s), 10, '11/110 = 10%，誤傷不扣');
   s.stats = { seen: 30, hit: 25, oops: 6, maxCombo: 0 };
-  assert.equal(G.percent(s), 17, '被抓（誤傷 6 個）也不會變 0：(25－6)/110');
-  s.stats = { seen: 3, hit: 1, oops: 3, maxCombo: 0 };
-  assert.equal(G.percent(s), 0, '最低 0');
+  assert.equal(G.percent(s), 22, '被抓（誤傷 6 個）也照算：25/110');
   s.scoring = 'flat';
   assert.equal(G.percent(s), null, '一般計分沒有百分比');
 });

@@ -139,8 +139,7 @@ const ALL_MUTANTS = [
   ['% 汙染條：每人有上限', 'core', 'rise: 1, cap: 1,', 'rise: 1, cap: 9,'],
   ['% 汙染條：空氣品質', 'core', "Math.floor(100 - (s.smogEnd !== undefined ? s.smogEnd : s.smog))", 'Math.floor(100 - s.smog)'],
   ['% 汙染條：墜毀後漲到 100', 'core', 's.smogEnd = s.smog + (100 - s.smog) * left;', 's.smogEnd = s.smog;'],
-  ['% 固定關卡誤傷少算一個', 'core', 'const net = s.stats.hit - s.stats.oops;', 'const net = s.stats.hit;'],
-  ['% 固定關卡分母', 'core', '(net / Math.max(1, s.total, s.stats.seen))', '(net / Math.max(1, s.stats.seen))'],
+  ['% 固定關卡分母', 'core', '(s.stats.hit / Math.max(1, s.total, s.stats.seen))', '(s.stats.hit / Math.max(1, s.stats.seen))'],
   ['% 出現和小動作分開', 'core', 'const r = s.actRandom;', 'const r = s.random;'],
   ['E2 被抓動畫播完才結束', 'core', "if (s.overTimer >= (s.mode === 'busted' ? C.bustScene : 1.5)) {", 'if (s.overTimer >= 1.5) {'],
 ];
