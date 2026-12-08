@@ -1137,7 +1137,7 @@ test('留友看：噴中排隊或圍爐的抽菸的人，同一組還沒被噴�
 test('留友看：排隊、圍爐生出來時，抽菸的人和旁邊的路人是同一組', () => {
   let queue = 0;
   let pot = 0;
-  for (let seed = 1; seed <= 400 && !(queue && pot); seed++) {
+  for (let seed = 1; seed <= 40; seed++) { // 每一局都查（不要找到一組就停，才抓得到抽菸的在中間的排法）
     const s = G.createGame(seed);
     s.time = 70;
     s.clearAt = Infinity;
