@@ -43,7 +43,7 @@
       walk: '#6c5c60', walkLine: '#56484c', curb: '#4c4852', road: '#282838', roadLine: '#b8a878',
       fence: '#2c5238', fenceLight: '#406c4c', scaffold: '#5c4632',
       haze: 'rgba(16, 24, 64, 0.32)', farHaze: 'rgba(24, 32, 80, 0.3)',
-      light: 0.72, signLight: 1, people: 0.82, stars: 1, glow: 1, wallLight: 0.42, lit: 0.55, winDark: '#1a2036',
+      light: 0.72, signLight: 1, people: 0.95, stars: 1, glow: 1, wallLight: 0.42, lit: 0.55, winDark: '#1a2036',
     },
   };
   THEMES.day.signLight = 1;
@@ -99,6 +99,8 @@
     l: '#48b858', L: '#2c8040', p: '#e8a0b0', a: '#7c88a8', A: '#98a4c0', v: '#f86c28', V: '#f8f070',
     m: '#986c50', M: '#c09474', d: '#5c4434', u: '#ececdc', q: '#c8b480', h: '#34405c', j: '#4c6ca0',
     x: '#c83040', i: '#f8f8f8', f: '#c89890',
+    D: '#22b462', E: '#e2307c', // 外送：綠色、粉紅色（不畫品牌，懂的就懂）
+    H: '#aab6c6', // 夜鷺的淺灰翅膀（成鳥）
   };
 
   function sprite(rows) {
@@ -311,11 +313,70 @@
     '....gG....', '....gG....', '....gG....', '....gG....', '....gG....', '....gG....', '...gggG...', '..KKKKKK..',
   ]);
 
-  // 蝙蝠（N4，9×5）：翅膀上下拍。身體用灰藍色，夜空裡才看得到（外框是深色）
-  const BAT = [
-    sprite(['A.......A', 'AA.aaa.AA', '.AaaeaaA.', '..aaaaa..', '...a.a...']),
-    sprite(['.........', '...aaa...', 'AAaaeaaAA', 'A.aaaaa.A', '...a.a...']),
+  // 夜鷺（N4，12-08 第二版：照台灣常見的成鳥）：黑頂黑背、頭後兩根白色長飾羽、白臉白肚、紅眼、黑嘴、
+  // 淺灰翅膀、黃腳；縮著脖子站，胖胖的像企鵝（12×13）。飛起來翅膀寬、腳拖在後面（14×6）
+  const NHERON = {
+    stand: sprite([
+      '....kkkk....', '...kkkkkkww.', 'KKkwrkkkk.ww', '...wwwkkk...', '..wwwwkkkk..', '..wwwwHHHHH.', '..wwwwHHHHHH',
+      '..wwwwHHHHHH', '...wwwHHHHH.', '....wwHHHH..', '.....yy.....', '.....y.y....', '....yy.yy...',
+    ]),
+    fly: [
+      sprite(['HHHH......HHHH', '.HHHH....HHHH.', '..HHHHkkHHHH..', 'KKwrkkwwwwkyy.', '...wwwwwwww...', '..............']),
+      sprite(['..............', '....kkk.......', 'KKwrkkwwwwwkyy', '..HHwwwwwwHH..', '.HHHH....HHHH.', 'HHHH......HHHH']),
+    ],
+  };
+
+  // 8+9 飆車族（12-08，16×14，夜晚，會抽菸）：刺蝟頭、白背心、改裝機車紅色車殼、車底霓虹燈。預設面向左
+  const BIKER_ROWS = [
+    '...kkkk.........', '..kkkkkk........', '..kseskk........', 'Zzssssk.........', '...ssss.........', '..wwwwww........',
+    '.swwwwwws.......', 'ss.wwwww.s......', 'Kk.nnnnnn.......', '.kxxxxxxxxxxxk..', 'kxxxxxxxxxxxxxkk', '.kk.VVVVVVV.kk..',
+    'kKKk.......kKKk.', '.kk.........kk..',
   ];
+  const bikerCache = {};
+  function biker(noCig) {
+    const k = noCig ? 'n' : 'c';
+    return bikerCache[k] || (bikerCache[k] = sprite(BIKER_ROWS.map((r) => (noCig ? r.replace(/[zZ]/g, '.') : r.replace(/z/g, 'i').replace(/Z/g, 'o')))));
+  }
+
+  // 外送機車（12-08，16×14）：安全帽和外送箱是同一個顏色（Q：綠或粉紅），預設面向左
+  const DELIVERY_ROWS = [
+    '...kkkk.........', '..kQQQQk.kkkkkk.', '..kssQQk.kQQQQk.', '...ssss..kQQQQk.', '...QQQQ..kQQQQk.', '..sQQQQQ.kkkkkk.',
+    '.ss.QQQQQQQQ....', '....nnnnnnn.....', '...nn....nn.....', '.kkkkkkkkkkkkk..', 'kkGGGGGGGGGGGkk.', '.kk.......kk....',
+    'kKKk.....kKKk...', '.kk.......kk....',
+  ];
+  const deliveryCache = {};
+  function delivery(look) {
+    const q = look ? 'E' : 'D';
+    return deliveryCache[q] || (deliveryCache[q] = sprite(DELIVERY_ROWS.map((r) => r.replace(/Q/g, q))));
+  }
+
+  // 鹹酥雞攤（12-08，38×24）：紅色招牌（字另外寫）、遮雨棚、玻璃櫃裡炸好的東西、輪子
+  const STALL = sprite([
+    'RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR',
+    ...Array(11).fill('RrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrR'),
+    'RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR',
+    'yyyywwwwyyyywwwwyyyywwwwyyyywwwwyyyyww',
+    '.g..................................g.',
+    '.g..................................g.',
+    'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC',
+    'CWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWC',
+    'CWoOoWoOoWoyoWOoOWoOoWOyoWoOoWoOOWoOWC',
+    'CWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWC',
+    'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC',
+    '.C..................................C.',
+    'kKk................................kKk',
+    '.k..................................k.',
+  ]);
+  function drawStall(ctx, x, y) {
+    drawSprite(ctx, STALL, x, y, { light: 1 });
+    [...'鹹酥雞'].forEach((ch, i) => ctx.drawImage(glyph(ch, '#f8e040'), Math.round(x) + 1 + i * 12, Math.round(y) + 1));
+  }
+
+  // 圍爐吃火鍋的桌子（12-08，12×12）：鍋子裡一片高麗菜托著一顆蛋
+  const HOTPOT_TABLE = sprite([
+    '..W...W.....', '...W...W....', '.KkkkkkkkK..', '.KlLlwylkK..', '..KKKKKKK...', 'qqqqqqqqqqqq',
+    'CCCCCCCCCCCC', '.t........t.', '.t........t.', '.t........t.', '.t........t.', 'tt........tt',
+  ]);
 
   // 往上飄的煙圈（P2，8×6）：會擋無人機，所以畫外框
   const RING = sprite(['..WWWW..', '.WwwwwW.', 'Ww....wW', 'Ww....wW', '.WwwwwW.', '..WWWW..']);
@@ -424,10 +485,15 @@
   const spriteCache = new Map();
   // 前景的角色和障礙物加一圈深色外框（掌機點陣遊戲的做法），在熱鬧的街景前面也看得清楚。
   const OUTLINE = '#181828';
+  // 12-08 色彩辨識：夜晚深色外框在夜空（對比 1.1）和騎樓（1.5）上看不見，改成淡色的輪廓光（像被路燈照到）
+  let rim = OUTLINE;
+  function setOutline(color) {
+    rim = color || OUTLINE;
+  }
   function spriteCanvas(spr, flip, f, outline) {
     let byKey = spriteCache.get(spr);
     if (!byKey) spriteCache.set(spr, (byKey = {}));
-    const key = (flip ? 'f' : 'n') + f + (outline ? 'o' + outline : '');
+    const key = (flip ? 'f' : 'n') + f + (outline ? 'o' + outline + rim : '');
     if (byKey[key]) return byKey[key];
     const pad = outline ? 1 : 0;
     const c = document.createElement('canvas');
@@ -449,7 +515,7 @@
       }
     }
     if (outline) {
-      g.fillStyle = OUTLINE;
+      g.fillStyle = rim;
       for (let j = -1; j <= spr.h; j++) {
         for (let i = -1; i <= spr.w; i++) {
           if (solid(i, j) || (outside && !outside.has(i + ',' + j))) continue;
@@ -1027,7 +1093,7 @@
 
   const api = {
     THEMES, COLORS, DRONE, PEOPLE, BIRDS, WALKER, STOPPER, ANGRY, SIGN_TEXTS, SIGN_STYLES,
-    drawSprite, person, passerby, squatter, DOG, CHESS_TABLE, BUS_STOP, RING, BAT, mixTheme, setAmbient, loadFont, drawVerticalText, signSize, drawSignBoard,
+    drawSprite, person, passerby, squatter, DOG, CHESS_TABLE, BUS_STOP, RING, NHERON, delivery, biker, drawStall, HOTPOT_TABLE, setOutline, mixTheme, setAmbient, loadFont, drawVerticalText, signSize, drawSignBoard,
     drawStreet, drawSignal, drawTree, drawCrane, drawSignBuilding, drawSignColumn, drawCoo, drawScooter, drawMailbox, draw101, shade, BROKEN_DRONE, POLICE, GAMER, GAMER_PLAY,
   };
   root.Sprites = api;

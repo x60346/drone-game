@@ -164,7 +164,7 @@ test('O2 每一種障礙物撞到都會扣血（含斑鳩的叫聲框）', () =>
   }
 });
 
-test('O1、P2、N4 所有障礙物都會出現（麻雀、斑鳩、咕、蝙蝠、號誌、行道樹、吊車、招牌、煙圈）', () => {
+test('O1、P2、N4 所有障礙物都會出現（麻雀、斑鳩、咕、夜鷺、號誌、行道樹、吊車、招牌、煙圈）', () => {
   const seen = new Set();
   const s = G.createGame(3);
   s.hp = 1e9;
@@ -172,7 +172,7 @@ test('O1、P2、N4 所有障礙物都會出現（麻雀、斑鳩、咕、蝙蝠�
     G.step(s, idle());
     for (const o of s.obstacles) seen.add(o.type);
   }
-  assert.deepEqual([...seen].sort(), ['bat', 'coo', 'crane', 'dove', 'light', 'ring', 'sign', 'sparrow', 'tree']);
+  assert.deepEqual([...seen].sort(), ['coo', 'crane', 'dove', 'light', 'nheron', 'ring', 'sign', 'sparrow', 'tree']);
 });
 
 test('O1 紅綠燈和行道樹從下面擋，吊車和招牌從上面擋', () => {
@@ -410,7 +410,9 @@ test('D2 越後面，抽菸的人和障礙物各自越密（照飛過的距離�
   const dist = [0, 0, 0];
   const bucket = (t) => ((t /= f), t < 60 ? 0 : t >= 180 && t < 240 ? 1 : t >= 300 ? 2 : -1);
   const clearAt = C.clearAt;
+  const phase = { ...C.phase };
   C.clearAt = Infinity; // 這裡只看變密的規則，先不要通關（E1）
+  Object.assign(C.phase, { dusk: 1e9, night: 1e9 }); // 一直是白天：夜晚的夜鷺比較少，會蓋掉變密的規則
   try {
   for (let seed = 1; seed <= 5; seed++) {
     const s = G.createGame(seed);
@@ -431,6 +433,7 @@ test('D2 越後面，抽菸的人和障礙物各自越密（照飛過的距離�
   }
   } finally {
     C.clearAt = clearAt;
+    Object.assign(C.phase, phase);
   }
   for (const [name, c] of Object.entries(count)) {
     const [early, mid, late] = c.map((n, k) => (n / dist[k]) * 1000);
@@ -583,15 +586,17 @@ test('T1 行人分成三排，也有人走 S 型在排之間移動', () => {
   assert.ok(weaveMin <= LANES[0] + 1 && weaveMax >= LANES[2] - 1, `S 型走的範圍 ${weaveMin}～${weaveMax}`);
 });
 
-test('T1 四種外型都會出現', () => {
+test('T1 五種外型都會出現（12-08 加 8+9 飆車族）', () => {
   const looks = new Set();
-  const s = G.createGame(12);
+  for (const seed of [12, 13, 14]) {
+  const s = G.createGame(seed);
   s.hp = 1e9;
   for (let i = 0; i < Math.round(180 / DT); i++) { // 年輕人只在夜晚（N3）
     G.step(s, idle());
     for (const p of s.smokers) looks.add(p.look);
   }
-  assert.deepEqual([...looks].sort(), [0, 1, 2, 3]);
+  }
+  assert.deepEqual([...looks].sort(), [0, 1, 2, 3, 4]);
 });
 
 test('O1 麻雀三隻一群、飛得快；斑鳩一隻、飛得慢', () => {
@@ -839,16 +844,17 @@ test('P4 場景：樹下下象棋、放學、公車站排隊（只有一個抽�
       for (const o of s.props) {
         if (counted.has(o)) continue;
         counted.add(o);
-        if (o.type === 'chess') {
-          // 12-08：黃昏在樹幹左邊，夜晚在右邊
+        if (o.type === 'chess' || o.type === 'hotpot') {
+          // 12-08：黃昏在樹幹左邊下棋，夜晚在右邊圍爐吃火鍋
           const left = G.phaseAt(s.time) === 'dusk';
+          assert.equal(o.type, left ? 'chess' : 'hotpot');
           const tree = s.obstacles.find((q) => q.type === 'tree' && Math.abs((left ? q.x - 24 : q.x + 16) - o.x) < 1);
           assert.ok(tree, `棋桌在樹${left ? '左' : '右'}邊`);
           assert.ok(G.phaseAt(s.time) !== 'day', '白天沒有下棋');
           const players = s.walkers.filter((p) => p.kind === 'chess' && Math.abs(p.x - o.x) < 15);
           assert.equal(players.length, 2, '兩個阿公');
           assert.ok(players.every((p) => p.x >= W), '人不會一出來就在畫面裡');
-          assert.ok(s.smokers.some((p) => p.look === 1 && Math.abs(p.x - o.x) < 6), '旁邊有蹲著抽菸的人在看');
+          assert.ok(s.smokers.some((p) => p.look === 1 && Math.abs(p.x - o.x - (o.type === 'hotpot' ? 20 : 0)) < 6), '旁邊有蹲著抽菸的人在看');
           seen.chess = true;
         }
         if (o.type === 'bus') {
@@ -973,7 +979,7 @@ function whoAppears(seeds, seconds) {
     for (let i = 0; i < Math.round(seconds / DT); i++) {
       G.step(s, idle());
       const ph = G.phaseAt(s.time);
-      for (const p of s.smokers) if (!seen.has(p)) seen.add(p), out[ph].add(['', 'worker', 'uncle', 'youth'][p.look] || 'office');
+      for (const p of s.smokers) if (!seen.has(p)) seen.add(p), out[ph].add(['', 'worker', 'uncle', 'youth', 'biker'][p.look] || 'office');
       for (const p of s.walkers) if (!seen.has(p)) seen.add(p), out[ph].add(p.kind);
       for (const o of s.obstacles) if (!seen.has(o)) seen.add(o), out[ph].add(o.type);
       for (const o of s.props) if (!seen.has(o)) seen.add(o), out[ph].add(o.type);
@@ -988,11 +994,15 @@ test('N3、N4 每個時段出現的人和鳥不一樣', () => {
   const not = (ph, list) => list.forEach((k) => assert.ok(!a[ph].has(k), `${ph} 不會有 ${k}`));
   // 12-08：白天只有一個一個的人（沒有排隊、下棋）；黃昏沒有蝙蝠
   has('day', ['office', 'worker', 'uncle', 'dog', 'student', 'sparrow', 'dove']);
-  not('day', ['youth', 'jogger', 'bat', 'queue', 'chess', 'bus']);
+  not('day', ['youth', 'jogger', 'nheron', 'queue', 'chess', 'bus', 'stall', 'hotpot']);
   has('dusk', ['office', 'uncle', 'student', 'dog', 'queue', 'chess', 'sparrow', 'dove']);
-  not('dusk', ['youth', 'jogger', 'bat']);
-  has('night', ['youth', 'office', 'uncle', 'jogger', 'dog', 'queue', 'chess', 'bat']);
-  not('night', ['student', 'sparrow', 'dove']);
+  not('dusk', ['youth', 'jogger', 'nheron', 'stall', 'hotpot']);
+  has('night', ['youth', 'office', 'uncle', 'jogger', 'dog', 'queue', 'chess', 'stall', 'hotpot', 'nheron', 'delivery', 'biker']);
+  not('day', ['biker']);
+  not('dusk', ['biker']);
+  not('night', ['student', 'sparrow', 'dove', 'bus']); // 12-08：夜晚排鹹酥雞、圍爐吃火鍋；蝙蝠都拿掉，換成夜鷺
+  has('day', ['delivery']);
+  for (const ph of ['day', 'dusk', 'night']) assert.ok(!a[ph].has('bat'), `${ph} 沒有蝙蝠`);
 });
 
 test('N3 夜晚的工地師傅只在下棋那裡，不會自己一個人出現', () => {
@@ -1006,7 +1016,7 @@ test('N3 夜晚的工地師傅只在下棋那裡，不會自己一個人出現',
       for (const p of s.smokers) {
         if (seen.has(p)) continue;
         seen.add(p);
-        if (p.look === 1) assert.ok(s.props.some((o) => o.type === 'chess' && Math.abs(o.x - p.x) < 6), '工地師傅在棋桌旁邊');
+        if (p.look === 1) assert.ok(s.props.some((o) => o.type === 'hotpot' && Math.abs(o.x + 20 - p.x) < 6), '工地師傅在火鍋旁邊');
       }
     }
   }
@@ -1042,20 +1052,51 @@ test('N3 夜跑的人跑得比走路快很多', () => {
   assert.ok(C.jogSpeed >= C.walkSpeed * 3);
 });
 
-test('N4 蝙蝠忽高忽低，比麻雀上下晃得多', () => {
+test('N4 夜鷺：站著撞不到；走到畫面中間附近，旁邊的路人喊「企鵝！」，夜鷺嚇一跳後往上飛，飛起來才會撞', () => {
   const s = quiet();
-  s.obstacles.push({ type: 'bat', x: 200, y: 60, baseY: 60, age: 0 });
-  const b = s.obstacles[0];
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (let i = 0; i < Math.round(1.5 / DT); i++) {
+  s.time = C.phase.night;
+  const o = { type: 'nheron', state: 'stand', x: 160, y: GROUND_Y - C.nheron.standH + 2, age: 0, shoutX: 140 };
+  s.obstacles.push(o);
+  const who = walkerAt(s, 'queue', 176);
+  assert.deepEqual(G.obstacleRects(o), [], '站著的時候撞不到');
+  let t = 0;
+  while (o.state === 'stand' && t < 3) {
     G.step(s, idle());
-    lo = Math.min(lo, b.y);
-    hi = Math.max(hi, b.y);
+    t += DT;
   }
-  assert.ok(hi - lo > C.sparrow.wave * 2 * 2, '晃動範圍 ' + (hi - lo).toFixed(1));
-  assert.ok(hi - lo > C.bat.wave * 2 + 1, '除了大幅上下，還會不規則地抖：' + (hi - lo).toFixed(1));
+  assert.equal(o.state, 'shout');
+  assert.ok(o.x < 140 && o.x > 130, '走到 shoutX 才喊');
+  assert.ok(who.shout > 0, '旁邊的路人喊');
+  assert.ok(s.events.includes('penguin'));
+  for (let i = 0; i < Math.round(C.nheron.takeoff / DT) + 1; i++) G.step(s, idle());
+  assert.equal(o.state, 'fly');
+  const y = o.y;
+  G.step(s, idle());
+  assert.ok(o.y < y, '往上飛');
+  assert.equal(G.obstacleRects(o).length, 1, '飛起來會撞');
 });
+
+test('8+9 飆車族（夜晚）騎機車從後面衝上來、邊騎邊抽菸，可以噴；不停紅燈', () => {
+  const s = quiet();
+  s.time = 200;
+  s.smokers.push({ kind: 'smoker', x: 40, y: LANES[2] - 14, h: 14, w: 16, lane: 2, move: 'ride', look: 4, walk: 1, face: 0, state: 'smoking', age: 0, seen: true });
+  const b = s.smokers[0];
+  const x = b.x;
+  G.step(s, idle());
+  assert.ok(b.x > x, '往右衝：' + (b.x - x));
+  assert.ok(C.bikerSpeed > C.baseScroll * C.maxSpeedMul && C.bikerSpeed < C.deliverySpeed);
+});
+
+test('外送機車從後面（左邊）騎上來，比捲動最快時還快；被噴到算誤傷', () => {
+  const s = quiet();
+  s.time = 200; // 捲動最快
+  const p = walkerAt(s, 'delivery', -20, { walk: 1 });
+  const x = p.x;
+  G.step(s, idle());
+  assert.ok(p.x > x, '往右前進：' + (p.x - x));
+  assert.ok(C.deliverySpeed > C.baseScroll * C.maxSpeedMul);
+});
+
 
 test('R2 手機搖桿：拖越遠飛越快，最快和鍵盤一樣', () => {
   const s = quiet();
@@ -1216,7 +1257,7 @@ test('A1 噴錯路人、撞到東西，連擊歸零', () => {
 });
 
 // ---------- 百分比計分、固定關卡（try/modes） ----------
-test('汙染條 smog：沒噴的人進畫面 1 秒後開始冒煙，每人最多 +2；噴熄就停；空氣品質 ＝ 100 － 汙染', () => {
+test('汙染條 smog：沒噴的人進畫面 1 秒後開始冒煙，每人最多 +2.5；噴熄就停；空氣品質 ＝ 100 － 汙染', () => {
   const s = quiet();
   s.scoring = 'smog';
   const a = G.createGame(5, { scoring: 'smog' });
@@ -1231,7 +1272,7 @@ test('汙染條 smog：沒噴的人進畫面 1 秒後開始冒煙，每人最多
   assert.ok(s.smog - before < 0.01, '進畫面 1 秒內還沒冒煙');
   for (let i = 0; i < 60 * 2; i++) G.step(s, idle());
   assert.ok(s.smokers.every((p) => p.x > 0), '人還在畫面裡');
-  assert.ok(Math.abs(s.smog - before - 4) < 0.05, '兩個人各最多 +2，共 +4：' + (s.smog - before));
+  assert.ok(Math.abs(s.smog - before - 5) < 0.05, '兩個人各最多 +2.5，共 +5：' + (s.smog - before));
   s.smog = 37.4;
   assert.equal(G.percent(s), 62, '空氣品質 ＝ 100 － 汙染（無條件捨去）');
   // 噴熄就停
