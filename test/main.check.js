@@ -496,8 +496,8 @@ test('B 報紙版面看分數：寫出登在哪一版、還差幾分上更大的
     g.mode = 'busted';
     g.ending = { kind: 'busted' };
   });
-  assert.equal(t.others['[data-page]'].textContent, 'A8 社會版');
+  assert.equal((t.others['[data-page]'] || {}).textContent, 'A8 社會版');
   assert.equal(t.others['[data-goal]'].hidden, false);
   assert.equal(t.others['[data-goal]'].textContent, `再 ${(6500).toLocaleString()} 分就能登上頭版`);
-  assert.equal(t.others['[data-combo]'].textContent, 7);
+  assert.equal((t.others['[data-combo]'] || {}).textContent, 7);
 });
