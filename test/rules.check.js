@@ -1126,6 +1126,7 @@ function hitOne(s, x) {
 
 test('A1 連續噴中：第 n 個 ×n，最多 ×5；記下最高連擊', () => {
   const s = quiet();
+  s.scoring = 'combo';
   s.hp = 1e9;
   const gains = [];
   for (let i = 0; i < 6; i++) {
@@ -1140,6 +1141,7 @@ test('A1 連續噴中：第 n 個 ×n，最多 ×5；記下最高連擊', () => 
 
 test('A1 超過 3 秒沒噴中，連擊斷掉，下一個回到 ×1', () => {
   const s = quiet();
+  s.scoring = 'combo';
   s.hp = 1e9;
   hitOne(s, 60);
   hitOne(s, 100);
@@ -1155,6 +1157,7 @@ test('A1 超過 3 秒沒噴中，連擊斷掉，下一個回到 ×1', () => {
 
 test('A1 噴錯路人、撞到東西，連擊歸零', () => {
   const s = quiet();
+  s.scoring = 'combo';
   s.hp = 1e9;
   hitOne(s, 60);
   hitOne(s, 100);
@@ -1169,4 +1172,50 @@ test('A1 噴錯路人、撞到東西，連擊歸零', () => {
   treeAt(s, 106, 60);
   G.step(s, idle());
   assert.equal(s.combo.count, 0, '撞到樹');
+});
+
+// ---------- 百分比計分、固定關卡（try/modes） ----------
+test('百分比 pct：噴熄 ÷ 出現 × 撐的時間 ÷ 180，誤傷每個 -5%；很早墜毀分數低', () => {
+  const s = quiet();
+  s.scoring = 'pct';
+  s.stats = { seen: 10, hit: 8, oops: 0, maxCombo: 0 };
+  s.time = C.clearAt;
+  assert.equal(G.percent(s), 80);
+  s.stats.oops = 2;
+  assert.equal(G.percent(s), 70);
+  s.stats = { seen: 3, hit: 3, oops: 0, maxCombo: 0 };
+  s.time = 18;
+  assert.equal(G.percent(s), 10, '18 秒就墜毀，3 個全噴中也只有 10%');
+  s.stats = { seen: 0, hit: 0, oops: 3, maxCombo: 0 };
+  assert.equal(G.percent(s), 0, '最低 0');
+});
+
+test('百分比 fixed：噴熄 ÷ 這一關全部的抽菸的人', () => {
+  const s = quiet();
+  s.scoring = 'fixed';
+  s.total = 110;
+  s.stats = { seen: 20, hit: 11, oops: 1, maxCombo: 0 };
+  assert.equal(G.percent(s), 5, '11/110 = 10%，誤傷 1 個 -5%');
+  s.scoring = 'flat';
+  assert.equal(G.percent(s), null, '一般計分沒有百分比');
+});
+
+test('固定關卡：同一個 seed，不管有沒有噴人，出現的人和障礙物都一樣', () => {
+  const log = (shoot) => {
+    const s = G.createGame(777);
+    s.hp = 1e9;
+    const seen = [];
+    for (let i = 0; i < 60 * 60; i++) {
+      s.stats.oops = 0; // 不要被抓（被抓就不會再出現人了）
+      G.step(s, { ...idle(), fire: shoot && i % 3 === 0, aimX: 160, aimY: 140 });
+      for (const p of s.smokers) if (!seen.includes(p)) seen.push(p);
+    }
+    // 煙圈是阿伯吐的（被噴熄就不吐了），不算關卡本身
+    return { n: seen.length, obstacles: s.obstacles.filter((o) => o.type !== 'ring').map((o) => o.type + Math.round(o.x)).join(), hit: s.stats.hit };
+  };
+  const a = log(false);
+  const b = log(true);
+  assert.ok(b.hit > 0, '真的有噴中人');
+  assert.equal(a.n, b.n, '出現的抽菸的人一樣多');
+  assert.equal(a.obstacles, b.obstacles, '障礙物一樣');
 });

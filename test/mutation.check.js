@@ -135,6 +135,10 @@ const ALL_MUTANTS = [
   ['B 報紙寫版面', 'main', "set('[data-page]', page.label);", ''],
   ['B 報紙寫還差幾分', 'main', 'goal.hidden = !page.next;', 'goal.hidden = true;'],
   ['B 報紙寫最高連擊', 'main', "set('[data-combo]', g.stats.maxCombo || 0);", ''],
+  ['% 完成度', 'core', '(s.stats.hit / s.stats.seen) * Math.min(1, s.time / C.clearAt)', '(s.stats.hit / s.stats.seen)'],
+  ['% 誤傷扣分', 'core', 'base * 100 - s.stats.oops * C.pctPenalty', 'base * 100'],
+  ['% 固定關卡分母', 'core', 's.stats.hit / Math.max(1, s.total, s.stats.seen)', 's.stats.hit / Math.max(1, s.stats.seen)'],
+  ['% 出現和小動作分開', 'core', 'const r = s.actRandom;', 'const r = s.random;'],
   ['E2 被抓動畫播完才結束', 'core', "if (s.overTimer >= (s.mode === 'busted' ? C.bustScene : 1.5)) {", 'if (s.overTimer >= 1.5) {'],
 ];
 const only = process.argv[2];

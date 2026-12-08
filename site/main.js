@@ -4,7 +4,39 @@
 (function () {
   const G = window.GameCore;
   const { W, H, C } = G;
-  const BEST_KEY = 'smoke-patrol-best-combo'; // 試驗版另外記最高分（連擊的分數比較高，不蓋掉基本版的紀錄）
+  // ---------- 測試設定（12-08 使用者要：每局可以選計分方式，方便比較；決定路線後整段刪除） ----------
+  const SET_KEY = 'smoke-patrol-test-mode';
+  const SCORINGS = {
+    flat: '每個 100 分',
+    combo: '連擊倍率',
+    pct: '百分比：淨化率×完成度',
+    fixed: '百分比：固定關卡',
+  };
+  const settings = { scoring: 'flat', pages: true };
+  try {
+    Object.assign(settings, JSON.parse(localStorage.getItem(SET_KEY) || '{}'));
+  } catch {
+    /* 讀不到就用預設 */
+  }
+  if (!SCORINGS[settings.scoring]) settings.scoring = 'flat';
+  const isPct = () => settings.scoring === 'pct' || settings.scoring === 'fixed';
+  // 每種計分方式各自記最高分；「每個 100 分」和基本版共用原本的紀錄
+  const bestKey = () => (settings.scoring === 'flat' ? 'smoke-patrol-best' : 'smoke-patrol-best-' + settings.scoring);
+  // 這局的成績：百分比模式是 0～100 的百分比，其他是分數
+  const result = (g) => (isPct() ? G.percent(g) || 0 : g.score);
+  const fmt = (v) => (isPct() ? v + '%' : String(v));
+  const FIXED_SEED = 20261208; // 固定關卡：每局都是同一批人
+  let fixedTotalCache = 0;
+  function fixedTotal() {
+    // 先在背景跑一遍整關（不噴人），數這一關總共出現幾個抽菸的人
+    if (fixedTotalCache) return fixedTotalCache;
+    const s = G.createGame(FIXED_SEED);
+    s.hp = 1e9;
+    const still = { up: false, down: false, left: false, right: false, fire: false, aimX: 0, aimY: 0 };
+    while (s.mode === 'play' && s.time < C.clearAt + 1) G.step(s, still);
+    fixedTotalCache = s.stats.seen;
+    return fixedTotalCache;
+  }
 
   const stage = document.getElementById('stage');
   const canvas = document.getElementById('game');
@@ -19,14 +51,14 @@
   // ---------- 最高分（S2） ----------
   function readBest() {
     try {
-      return Math.max(0, Number(localStorage.getItem(BEST_KEY)) || 0);
+      return Math.max(0, Number(localStorage.getItem(bestKey())) || 0);
     } catch {
       return 0; // 瀏覽器不允許存資料時，照樣可以玩
     }
   }
   function writeBest(v) {
     try {
-      localStorage.setItem(BEST_KEY, String(v));
+      localStorage.setItem(bestKey(), String(v));
     } catch {
       /* 存不進去就算了 */
     }
@@ -34,9 +66,9 @@
   let best = readBest();
   // 別的分頁破紀錄時，這一頁顯示的最高分也跟著更新
   window.addEventListener('storage', (e) => {
-    if (e.key !== BEST_KEY) return;
+    if (e.key !== bestKey()) return;
     best = Math.max(best, readBest());
-    for (const el of document.querySelectorAll('[data-best]')) el.textContent = best;
+    for (const el of document.querySelectorAll('[data-best]')) el.textContent = fmt(best);
   });
   let newRecord = false;
 
@@ -85,7 +117,7 @@
       if (mode === 'play') setMode('paused');
       else if (mode === 'paused') setMode('play');
     }
-    if (e.code === 'Space') tryStart();
+    if (e.code === 'Space' && !settingsOpen()) tryStart();
   });
   window.addEventListener('keyup', (e) => {
     if (KEYMAP[e.code]) keys.delete(e.code);
@@ -106,7 +138,7 @@
   });
   stage.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (e.target && e.target.closest && e.target.closest('button')) return; // 按鈕自己處理
+    if (e.target && e.target.closest && e.target.closest('button, .settings')) return; // 按鈕、測試設定自己處理
     e.preventDefault();
     const p = toGame(e);
     mouse.x = p.x;
@@ -223,7 +255,7 @@
       document.documentElement.classList.add('touch');
       fit();
     }
-    if (e.target && e.target.closest && e.target.closest('button')) return; // 讓按鈕（暫停、靜音、怎麼玩）自己處理
+    if (e.target && e.target.closest && e.target.closest('button, .settings')) return; // 讓按鈕（暫停、靜音、怎麼玩）和測試設定自己處理
     e.preventDefault(); // 不要再送一次滑鼠事件，也不要捲動、縮放
     for (const t of e.changedTouches) {
       if (mode === 'paused') {
@@ -327,9 +359,10 @@
     for (const [k, el] of Object.entries(screens)) if (el) el.hidden = k !== m;
     const mb = document.getElementById('muteBtn');
     if (mb) mb.hidden = m === 'tutorial' || m === 'over'; // 教學、報紙上不放，免得擋到字
-    for (const el of document.querySelectorAll('[data-best]')) el.textContent = best;
+    for (const el of document.querySelectorAll('[data-best]')) el.textContent = fmt(best);
+    if (m === 'title') showSettingsLine();
     if (m === 'over') {
-      document.querySelector('[data-score]').textContent = game.score;
+      document.querySelector('[data-score]').textContent = fmt(result(game));
       document.querySelector('[data-new]').hidden = !newRecord;
       overShownAt = performance.now();
     }
@@ -338,11 +371,15 @@
   function tryStart() {
     if (mode === 'tutorial') return nextTut(); // 教學：點一下看下一張
     if (mode === 'title' && !tutSeen()) return openTut(true); // 第一次玩先看教學
+    if (settingsOpen()) return;
     if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > PAPER_LOCK)) startGame(); // 報紙拍下去之後才能再玩
   }
   const PAPER_LOCK = 1300; // 報紙 0.95 秒拍下去，再等一下才能點
   function startGame() {
-    game = G.createGame(seedFromUrl());
+    const fixed = settings.scoring === 'fixed';
+    const urlSeed = Number(new URLSearchParams(location.search).get('seed'));
+    game = G.createGame(fixed && !(urlSeed > 0) ? FIXED_SEED : seedFromUrl(), { scoring: settings.scoring, total: fixed ? fixedTotal() : 0 });
+    best = readBest();
     resetFx();
     bust.snap = null;
     newRecord = false;
@@ -404,9 +441,9 @@
       if (ev === 'crash' || ev === 'clear' || ev === 'busted') {
         // 先讀目前存的最高分：同時開兩個分頁時，才不會用舊的數字比較，把高分蓋掉（S2）
         best = Math.max(best, readBest());
-        if (game.score > best) {
+        if (result(game) > best) {
           // 墜落時就先存，避免重新整理後遺失（V11）。
-          best = game.score;
+          best = result(game);
           newRecord = true;
           writeBest(best);
         }
@@ -438,7 +475,7 @@
   const FONT = {
     0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111',
     4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001010010010',
-    8: '111101111101111', 9: '111101111001111', '+': '000010111010000', '-': '000000111000000', x: '000101010101000',
+    8: '111101111101111', 9: '111101111001111', '+': '000010111010000', '-': '000000111000000', x: '000101010101000', '%': '101001010100101',
   };
   // 放大的點陣字（連擊倍率用）
   function bigText(str, x, y, color, k) {
@@ -725,8 +762,8 @@
     if (opts.photo) return;
     for (let i = 0; i < C.hp; i++) heart(4 + i * 9, 4, i < g.hp); // H1
     drawOops(g);
-    const sc = String(g.score);
-    text(sc, W - 4 - sc.length * 4, 4, PAL.text); // S1
+    const sc = isPct() ? (G.percent(g) || 0) + '%' : String(g.score);
+    text(sc, W - 4 - sc.length * 4, 4, PAL.text); // S1（百分比模式顯示目前的百分比）
     drawCombo(g);
   }
 
@@ -1187,9 +1224,16 @@
     { min: 3000, tier: 'society', label: 'A8 社會版', name: '社會版' },
     { min: 0, tier: 'local', label: 'B6 地方版', name: '地方版' },
   ];
+  const PAGES_PCT = [
+    { min: 90, tier: 'extra', label: '號外！', name: '號外' },
+    { min: 70, tier: 'front', label: 'A1 頭版', name: '頭版' },
+    { min: 40, tier: 'society', label: 'A8 社會版', name: '社會版' },
+    { min: 0, tier: 'local', label: 'B6 地方版', name: '地方版' },
+  ];
   function pageFor(score) {
-    const i = PAGES.findIndex((p) => score >= p.min);
-    return { ...PAGES[i], next: i > 0 ? PAGES[i - 1] : null };
+    const list = isPct() ? PAGES_PCT : PAGES;
+    const i = list.findIndex((p) => score >= p.min);
+    return { ...list[i], next: i > 0 ? list[i - 1] : null };
   }
   function showPaper(g) {
     const t = endingText(g.ending);
@@ -1201,20 +1245,21 @@
     set('[data-headline]', t.head);
     set('[data-sub]', t.sub);
     set('[data-caption]', t.cap);
-    set('[data-score]', g.score);
-    set('[data-hits]', `${g.stats.hit}／${g.stats.seen}`);
+    set('[data-score]', fmt(result(g)));
+    set('[data-hits]', `${g.stats.hit}／${g.scoring === 'fixed' ? Math.max(g.total, g.stats.seen) : g.stats.seen}`); // 固定關卡：分母是這一關全部的人
     set('[data-oops]', g.stats.oops);
     set('[data-combo]', g.stats.maxCombo || 0);
-    const page = pageFor(g.score);
-    set('[data-page]', page.label);
+    const page = pageFor(result(g));
+    set('[data-page]', settings.pages ? page.label : '');
     const goal = $('[data-goal]');
     if (goal) {
-      goal.hidden = !page.next;
-      goal.textContent = page.next ? `再 ${(page.next.min - g.score).toLocaleString()} 分就能登上${page.next.name}` : '';
+      goal.hidden = !page.next || !settings.pages;
+      const gap = page.next ? page.next.min - result(g) : 0;
+      goal.textContent = page.next ? (isPct() ? `再 ${gap}% 就能登上${page.next.name}` : `再 ${gap.toLocaleString()} 分就能登上${page.next.name}`) : '';
     }
     const bonus = $('[data-bonus]');
     if (bonus) {
-      bonus.hidden = !g.bonus;
+      bonus.hidden = !g.bonus || isPct(); // 百分比模式不算剩血加分
       bonus.textContent = g.bonus ? `平安歸來 +${g.bonus}（剩 ${g.bonus / C.hpBonus} 格血 ×${C.hpBonus}）` : '';
     }
     const pc = document.getElementById('photo');
@@ -1223,7 +1268,7 @@
       draw(); // 照片是借遊戲畫面畫的，畫完把遊戲畫面畫回來
     }
     const paper = document.getElementById('paper');
-    if (paper && paper.dataset) paper.dataset.tier = page.tier;
+    if (paper && paper.dataset) paper.dataset.tier = settings.pages ? page.tier : '';
     if (paper) {
       const over = document.getElementById('over');
       paper.classList.remove('fly');
@@ -1508,6 +1553,42 @@
   }
   const howBtn = document.getElementById('howBtn');
   if (howBtn) howBtn.addEventListener('click', () => openTut(false));
+
+  // ---------- 測試設定面板 ----------
+  const setPanel = document.getElementById('settings');
+  function settingsOpen() {
+    return !!(setPanel && !setPanel.hidden);
+  }
+  function showSettingsLine() {
+    const el = document.querySelector('[data-setline]');
+    if (el) el.textContent = `測試：${SCORINGS[settings.scoring]}${settings.pages ? '．報紙分版面' : ''}`;
+  }
+  function openSettings() {
+    if (!setPanel) return;
+    for (const el of setPanel.querySelectorAll('input[name=scoring]')) el.checked = el.value === settings.scoring;
+    const pg = setPanel.querySelector('input[name=pages]');
+    if (pg) pg.checked = settings.pages;
+    setPanel.hidden = false;
+  }
+  function closeSettings() {
+    if (!setPanel) return;
+    const pick = setPanel.querySelector('input[name=scoring]:checked');
+    if (pick) settings.scoring = pick.value;
+    const pg = setPanel.querySelector('input[name=pages]');
+    if (pg) settings.pages = pg.checked;
+    try {
+      localStorage.setItem(SET_KEY, JSON.stringify(settings));
+    } catch {
+      /* 存不進去，這次有效就好 */
+    }
+    setPanel.hidden = true;
+    best = readBest();
+    setMode('title');
+  }
+  const setBtn = document.getElementById('setBtn');
+  if (setBtn) setBtn.addEventListener('click', openSettings);
+  const setDone = document.getElementById('setDone');
+  if (setDone) setDone.addEventListener('click', closeSettings);
 
   setMode('title');
   // 字型載入後再開始畫（招牌和斑鳩叫聲要用）；載入失敗也照樣開始
