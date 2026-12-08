@@ -4,7 +4,7 @@
 (function () {
   const G = window.GameCore;
   const { W, H, C } = G;
-  const BEST_KEY = 'smoke-patrol-best';
+  const BEST_KEY = 'smoke-patrol-best-combo'; // 試驗版另外記最高分（連擊的分數比較高，不蓋掉基本版的紀錄）
 
   const stage = document.getElementById('stage');
   const canvas = document.getElementById('game');
