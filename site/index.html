@@ -52,7 +52,7 @@
   /* 報紙：新聞紙的米白底、黑字，斜斜貼在畫面上 */
   #over { background: rgba(16, 24, 40, .6); --tilt: 7deg; }
   /* 報紙貼上去那一下，整個畫面震一下（E5） */
-  #over.slam { animation: slam .32s 1.23s linear both; }
+  #over.slam { animation: slam .32s 1.46s linear both; }
   @keyframes slam {
     0%, 100% { transform: none; }
     20% { transform: translate(calc(var(--ps) * -3px), calc(var(--ps) * 2px)); }
@@ -63,21 +63,30 @@
     width: calc(var(--ps) * 214px); padding: calc(var(--ps) * 4px) calc(var(--ps) * 5px); background: #f2ecdc; color: #1c1c1c;
     box-shadow: calc(var(--ps) * 3px) calc(var(--ps) * 4px) 0 rgba(0, 0, 0, .45); transform: rotate(var(--tilt)); text-align: left;
   }
-  /* 像一張傳單從遠方被風吹過來（12-08 第三次試玩：不要沿 Y 軸轉）。參考紙張飄落的樣子：
-     左右滑翔、在轉彎處停一下甚至往上飄、身體跟著滑的方向傾斜；同時越飄越近（越來越大），
-     最後衝向鏡頭「啪」地平貼在畫面上。rotateX 只輕微前後翻，像紙被風吹得一彎一彎。 */
-  .paper.fly { animation: fly 1.5s both; transform-origin: 50% 40%; }
+  /* 傳單從遠方被風吹過來（12-08 第四次試玩）：一開始是天上的一個小點，幾乎平躺著（從側邊看只是一條線），
+     被風帶著左右飄、越來越近；靠近時被風吹得翻了個面（先露出背面），翻回正面的同時糊到鏡頭上「啪」。 */
+  .paper { transform-style: preserve-3d; position: relative; }
+  .paper > * { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  /* 報紙背面：翻面時看到的是背面（灰灰的分類廣告），不是左右相反的正面 */
+  .paper::after {
+    content: ""; position: absolute; inset: 0; transform: rotateX(180deg) translateZ(1px);
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    background: repeating-linear-gradient(0deg, #e6dfcd 0 calc(var(--ps) * 3px), #b8b0a0 calc(var(--ps) * 3px) calc(var(--ps) * 4px)),
+      #e6dfcd;
+    background-size: 100% 100%;
+    border: calc(var(--ps) * 4px) solid #ebe5d4;
+  }
+  .paper.fly { animation: fly 1.7s both; transform-origin: 50% 50%; }
   @keyframes fly {
-    0% { transform: perspective(calc(var(--ps) * 400px)) translate(70%, -115%) rotate(35deg) rotateX(18deg) scale(.25); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
-    18% { transform: perspective(calc(var(--ps) * 400px)) translate(-38%, -72%) rotate(-24deg) rotateX(-14deg) scale(.4); animation-timing-function: ease-out; }
-    26% { transform: perspective(calc(var(--ps) * 400px)) translate(-44%, -80%) rotate(-34deg) rotateX(10deg) scale(.45); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
-    44% { transform: perspective(calc(var(--ps) * 400px)) translate(32%, -42%) rotate(24deg) rotateX(-12deg) scale(.65); animation-timing-function: ease-out; }
-    52% { transform: perspective(calc(var(--ps) * 400px)) translate(38%, -48%) rotate(33deg) rotateX(12deg) scale(.72); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
-    68% { transform: perspective(calc(var(--ps) * 400px)) translate(-10%, -12%) rotate(calc(var(--tilt) - 16deg)) rotateX(-8deg) scale(1); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
-    76% { transform: perspective(calc(var(--ps) * 400px)) translate(0%, -4%) rotate(calc(var(--tilt) + 4deg)) rotateX(0deg) scale(1.2); animation-timing-function: ease-in; }
-    82% { transform: perspective(calc(var(--ps) * 400px)) translate(0%, 0%) rotate(var(--tilt)) rotateX(0deg) scale(.92); animation-timing-function: ease-out; }
-    91% { transform: perspective(calc(var(--ps) * 400px)) translate(0%, 0%) rotate(var(--tilt)) rotateX(0deg) scale(1.03); }
-    100% { transform: perspective(calc(var(--ps) * 400px)) translate(0%, 0%) rotate(var(--tilt)) rotateX(0deg) scale(1); }
+    0% { transform: perspective(calc(var(--ps) * 400px)) translate(35%, -70%) rotate(20deg) rotateX(84deg) scale(.03); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+    24% { transform: perspective(calc(var(--ps) * 400px)) translate(-18%, -55%) rotate(-15deg) rotateX(76deg) scale(.1); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+    44% { transform: perspective(calc(var(--ps) * 400px)) translate(12%, -40%) rotate(22deg) rotateX(98deg) scale(.26); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+    60% { transform: perspective(calc(var(--ps) * 400px)) translate(-6%, -22%) rotate(-12deg) rotateX(160deg) scale(.5); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+    72% { transform: perspective(calc(var(--ps) * 400px)) translate(2%, -8%) rotate(calc(var(--tilt) - 12deg)) rotateX(250deg) scale(.95); animation-timing-function: linear; }
+    80% { transform: perspective(calc(var(--ps) * 400px)) translate(0%, -2%) rotate(calc(var(--tilt) + 3deg)) rotateX(325deg) scale(1.2); animation-timing-function: ease-in; }
+    86% { transform: perspective(calc(var(--ps) * 400px)) translate(0%, 0%) rotate(var(--tilt)) rotateX(360deg) scale(.92); animation-timing-function: ease-out; }
+    93% { transform: perspective(calc(var(--ps) * 400px)) translate(0%, 0%) rotate(var(--tilt)) rotateX(360deg) scale(1.03); }
+    100% { transform: perspective(calc(var(--ps) * 400px)) translate(0%, 0%) rotate(var(--tilt)) rotateX(360deg) scale(1); }
   }
   .mast { display: flex; align-items: baseline; justify-content: space-between; border-bottom: calc(var(--ps) * 2px) double #1c1c1c; padding-bottom: calc(var(--ps) * 1px); }
   .mast b { font-weight: normal; font-size: calc(var(--ps) * 16px); letter-spacing: calc(var(--ps) * 2px); }

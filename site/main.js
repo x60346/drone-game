@@ -340,7 +340,7 @@
     if (mode === 'title' && !tutSeen()) return openTut(true); // 第一次玩先看教學
     if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > PAPER_LOCK)) startGame(); // 報紙拍下去之後才能再玩
   }
-  const PAPER_LOCK = 1600; // 報紙 1.2 秒拍下去，再等一下才能點
+  const PAPER_LOCK = 1800; // 報紙 1.5 秒拍下去，再等一下才能點
   function startGame() {
     game = G.createGame(seedFromUrl());
     resetFx();
@@ -1175,7 +1175,7 @@
       if (over) over.classList.add('slam');
     }
     sfx('flutter');
-    sfx('paper', 1.23); // 拍下去的那一下（動畫 82% ≈ 1.23 秒）
+    sfx('paper', 1.46); // 拍下去的那一下（動畫 86% ≈ 1.46 秒）
   }
 
   // ---------- 音效（B）：用程式產生的古早味電子音，沒有版權問題 ----------
