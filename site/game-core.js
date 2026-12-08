@@ -122,12 +122,11 @@
   }
   // 百分比計分：0～100 的整數
   // 'smog'：空氣品質 ＝ 100 － 汙染
-  // 'fixed'：每局出現同一批人，(噴熄 － 誤傷) ÷ 這一關全部的抽菸的人（噴錯一個路人，就少算一個）
+  // 'fixed'：每局出現同一批人，噴熄 ÷ 這一關全部的抽菸的人（12-08：噴錯人不扣，6 個就被抓）
   function percent(s) {
     if (s.scoring === 'smog') return Math.max(0, Math.min(100, Math.floor(100 - (s.smogEnd !== undefined ? s.smogEnd : s.smog)))); // 墜毀後直接算漲完的數字（最高分在墜毀那一刻就存）
     if (s.scoring !== 'fixed') return null;
-    const net = s.stats.hit - s.stats.oops;
-    return Math.max(0, Math.min(100, Math.floor((net / Math.max(1, s.total, s.stats.seen)) * 100)));
+    return Math.max(0, Math.min(100, Math.floor((s.stats.hit / Math.max(1, s.total, s.stats.seen)) * 100)));
   }
   // 汙染條：每一步更新
   function stepSmog(s) {
