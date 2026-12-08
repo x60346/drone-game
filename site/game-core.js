@@ -60,6 +60,7 @@
     jogSpeed: 45, // 夜跑的人跑步速度（走路是 12）
     // 第四階段（E）：遊戲會結束
     clearAt: 180, // E1：撐到第 180 秒（夜晚結束）就通關
+    crashKick: 110, // H2：最後一撞往上彈的速度（像素／秒）
     bustLimit: 6, // E2：噴錯幾個路人會被警察抓
     hpBonus: 300, // E1：通關時每剩一格血加幾分
   };
@@ -729,6 +730,7 @@
         if (s.hp <= 0) {
           s.mode = 'falling';
           s.ending = { kind: 'crash', cause }; // E3：照撞到的東西決定墜毀結局
+          d.vy = -C.crashKick; // H2：最後一撞把無人機彈起來，再翻滾掉下去（12-08 試玩：要有被撞到的感覺）
           s.waters = [];
           s.events.push('crash');
         }

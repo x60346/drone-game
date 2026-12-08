@@ -125,7 +125,8 @@ const ALL_MUTANTS = [
   ['E5 報紙寫成功懲戒', 'main', 'set(\'[data-hits]\', `${g.stats.hit}／${g.stats.seen}`);', ''],
   ['E5 報紙寫加分原因', 'main', 'bonus.hidden = !g.bonus;', 'bonus.hidden = true;'],
   ['E5 通關、被抓也存最高分', 'main', 'if (ev === \'crash\' || ev === \'clear\' || ev === \'busted\') {', 'if (ev === \'crash\') {'],
-  ['E5 報紙飛進來後才能再玩', 'main', 'performance.now() - overShownAt > 1200', 'performance.now() - overShownAt > 0'],
+  ['E5 報紙拍下去後才能再玩', 'main', 'performance.now() - overShownAt > PAPER_LOCK', 'performance.now() - overShownAt > 0'],
+  ['H2 最後一撞往上彈', 'core', 'd.vy = -C.crashKick;', 'd.vy = 0;'],
 ];
 const only = process.argv[2];
 const MUTANTS = only ? ALL_MUTANTS.filter((m) => m[0].startsWith(only)) : ALL_MUTANTS;

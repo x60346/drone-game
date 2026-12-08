@@ -339,6 +339,10 @@ test('H2 血量歸零會墜落，然後結束', () => {
   G.step(s, idle());
   assert.equal(s.mode, 'falling');
   assert.ok(s.events.includes('crash'));
+  assert.equal(s.drone.vy, -C.crashKick, '最後一撞先往上彈');
+  const y0 = s.drone.y;
+  G.step(s, idle());
+  assert.ok(s.drone.y < y0, '彈起來');
   run(s, idle(), 3);
   assert.equal(s.mode, 'over');
   const t = s.time;

@@ -41,6 +41,7 @@
   let newRecord = false;
 
   // ---------- 放大（G1） ----------
+  let scale = 3; // 遊戲畫面放大幾倍（震動畫面時用）
   function fit() {
     // 電腦用整數倍，像素最方正；手機螢幕小，用可以放到最大的倍數（R1）
     // 手機橫拿：左右兩側各留至少 17% 寬給拇指，畫面放中間，手指才不會擋到畫面
@@ -53,6 +54,7 @@
     stage.style.width = W * s + 'px';
     stage.style.height = H * s + 'px';
     stage.style.setProperty('--s', s);
+    scale = s;
   }
   window.addEventListener('resize', fit);
   function isTouch() {
@@ -336,10 +338,12 @@
   function tryStart() {
     if (mode === 'tutorial') return nextTut(); // 教學：點一下看下一張
     if (mode === 'title' && !tutSeen()) return openTut(true); // 第一次玩先看教學
-    if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > 1200)) startGame(); // 報紙飛進來之後才能再玩
+    if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > PAPER_LOCK)) startGame(); // 報紙拍下去之後才能再玩
   }
+  const PAPER_LOCK = 1500; // 報紙 1.0 秒拍下去，再等一下才能點
   function startGame() {
     game = G.createGame(seedFromUrl());
+    resetFx();
     newRecord = false;
     needRelease = mouseDown;
     setMode('play');
@@ -358,8 +362,9 @@
       input.left = held('left');
       input.right = held('right');
       [input.stickX, input.stickY] = stickInput();
-      const r = G.advanceClock(acc, dt);
+      const r = fx.stop > 0 ? { acc: 0, steps: 0 } : G.advanceClock(acc, dt); // 最後一撞：畫面停住一下（hit stop）
       acc = r.acc;
+      tickFx(dt);
       for (let i = 0; i < r.steps; i++) {
         // 很快點一下（按下和放開都在兩次更新之間）也要射出一發
         // 有點了還沒射的，先照點下去時的瞄準點射；否則按住時照準心現在的位置連射
@@ -373,6 +378,7 @@
         if (game.cooldown > before) sfx('shoot');
         if (queued && game.cooldown > before) clicks.shift();
         trackPeople();
+        if (game.mode === 'falling') fx.fallAge += G.DT || 1 / 60;
       }
       handleEvents();
     } else {
@@ -386,6 +392,9 @@
   function handleEvents() {
     for (const ev of game.events) {
       if (SOUNDS[ev]) sfx(ev);
+      if (ev === 'hurt' && game.mode === 'play') shake(0.2, 2, 0.06); // 前兩下：小震、閃一下
+      if (ev === 'crash') crashFx();
+      if (ev === 'oops') oopsFx();
       if (ev === 'crash' || ev === 'clear' || ev === 'busted') {
         // 先讀目前存的最高分：同時開兩個分頁時，才不會用舊的數字比較，把高分蓋掉（S2）
         best = Math.max(best, readBest());
@@ -614,6 +623,7 @@
       ctx.fillRect(Math.round(d.x) - len - 1, Math.round(d.y) + 3, len, 1);
       ctx.fillRect(Math.round(d.x) - len + 2, Math.round(d.y) + 6, len - 2, 1);
     }
+    if (g.mode === 'falling') return drawFallingDrone(g);
     S.drawSprite(ctx, S.DRONE[Math.floor(g.time * 20) % 2], d.x, d.y, { outline: true });
     if (g.mode !== 'play') {
       const k = Math.floor(g.time * 6) % 3;
@@ -640,9 +650,11 @@
       S.setAmbient(1);
       S.drawStreet(ctx, demoScroll, T);
       stage.classList.remove('aiming');
+      canvas.style.transform = '';
       return;
     }
     renderGame(game);
+    drawFx();
     const aiming = mode === 'play' && (mouseInside || touchFiring);
     stage.classList.toggle('aiming', aiming);
     if (aiming) drawCrosshair();
@@ -685,10 +697,126 @@
     for (const p of g.popups) text(p.text, p.x - 2, p.y, p.bad ? '#ff4040' : '#f8e040'); // 扣分是紅色
     if (opts.photo) return;
     for (let i = 0; i < C.hp; i++) heart(4 + i * 9, 4, i < g.hp); // H1
+    drawOops(g);
     const sc = String(g.score);
     text(sc, W - 4 - sc.length * 4, 4, PAL.text); // S1
   }
 
+
+  // ---------- 打擊感（12-08 試玩：最後一下要最有感覺；噴錯要看得出來） ----------
+  const fx = {};
+  function resetFx() {
+    Object.assign(fx, { stop: 0, shake: 0, amp: 0, flash: 0, oops: 0, warn: 0, warnText: '', fallAge: 0, bits: [] });
+  }
+  resetFx();
+  function shake(t, amp, flash = 0) {
+    fx.shake = Math.max(fx.shake, t);
+    fx.amp = Math.max(fx.shake > t ? fx.amp : 0, amp);
+    fx.flash = Math.max(fx.flash, flash);
+  }
+  function crashFx() {
+    fx.stop = 0.16; // 停住一下，讓人看清楚被撞
+    shake(0.7, 5, 0.2);
+    const d = game.drone;
+    const cx = d.x + C.droneW / 2;
+    const cy = d.y + C.droneH / 2;
+    // 碎片：螺旋槳、零件往四面飛
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.3;
+      const sp = 50 + (i % 3) * 30;
+      fx.bits.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, t: 0.9, c: i % 3 === 0 ? '#c8c8d0' : i % 3 === 1 ? '#f8c040' : '#303040' });
+    }
+  }
+  function oopsFx() {
+    fx.oops = 0.9;
+    const left = C.bustLimit - game.stats.oops;
+    if (left > 0 && left <= 2) {
+      fx.warn = 1.8;
+      fx.warnText = `再噴錯 ${left} 人就被抓！`;
+    }
+  }
+  function tickFx(dt) {
+    dt = Math.min(dt, 0.1);
+    if (fx.stop > 0) fx.stop -= dt;
+    fx.shake = Math.max(0, fx.shake - dt);
+    fx.flash = Math.max(0, fx.flash - dt);
+    fx.oops = Math.max(0, fx.oops - dt);
+    fx.warn = Math.max(0, fx.warn - dt);
+    for (const b of fx.bits) {
+      b.vy += 260 * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.t -= dt;
+    }
+    fx.bits = fx.bits.filter((b) => b.t > 0);
+  }
+  function drawFx() {
+    if (mode !== 'play') {
+      canvas.style.transform = '';
+      return;
+    }
+    for (const b of fx.bits) rect(b.x - 1, b.y - 1, 3, 2, b.c);
+    if (fx.stop > 0) {
+      // 撞擊瞬間：一圈爆開的星芒
+      const d = game.drone;
+      const cx = d.x + C.droneW / 2;
+      const cy = d.y + C.droneH / 2;
+      const k = Math.round((0.16 - fx.stop) * 60) + 4;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        rect(cx + Math.cos(a) * k - 1, cy + Math.sin(a) * k - 1, 3, 3, i % 2 ? '#ffffff' : '#f8c040');
+      }
+    }
+    if (fx.flash > 0) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.7, fx.flash * 4)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (fx.warn > 0 && Math.floor(fx.warn * 4) % 2 === 0) {
+      ctx.font = '11px GamePixelTC, sans-serif';
+      const w = ctx.measureText ? ctx.measureText(fx.warnText).width || 100 : 100;
+      const x = Math.round((W - w) / 2);
+      rect(x - 4, 22, w + 8, 15, 'rgba(160, 20, 20, 0.85)');
+      label(fx.warnText, x, 24, '#ffffff');
+    }
+    const s = fx.shake > 0 ? fx.amp * Math.min(1, fx.shake * 3) : 0;
+    const sx = s ? Math.round((Math.random() * 2 - 1) * s) : 0;
+    const sy = s ? Math.round((Math.random() * 2 - 1) * s) : 0;
+    canvas.style.transform = s ? `translate(${sx * scale}px, ${sy * scale}px)` : '';
+  }
+  // 誤傷路人：血量下面一排 6 個小人，噴錯一個就變紅（E2）；剩 2 個以內一直閃
+  const OOPS_ICON = ['01110', '01110', '00100', '11111', '00100', '01010', '01010'];
+  function drawOops(g) {
+    const n = g.stats ? g.stats.oops : 0;
+    const danger = C.bustLimit - n <= 2;
+    for (let i = 0; i < C.bustLimit; i++) {
+      const on = i < n;
+      const blink = on && ((i === n - 1 && fx.oops > 0) || danger) && Math.floor(performance.now() / 160) % 2 === 0;
+      const color = !on ? 'rgba(48, 32, 64, 0.55)' : blink ? '#ffffff' : '#ff4040';
+      OOPS_ICON.forEach((row, j) => {
+        for (let k = 0; k < 5; k++) {
+          if (row[k] !== '1') continue;
+          if (on) rect(4 + i * 7 + k + 1, 13 + j + 1, 1, 1, PAL.textShade);
+          rect(4 + i * 7 + k, 13 + j, 1, 1, color);
+        }
+      });
+    }
+  }
+  // 墜落：無人機壞掉、邊轉邊掉，拖著黑煙
+  function drawFallingDrone(g) {
+    const d = g.drone;
+    const onGround = g.overTimer > 0;
+    for (let i = 1; i <= 4; i++) {
+      const k = (Math.floor(fx.fallAge * 12) + i) % 4;
+      rect(d.x + 5 - i * 2 + k, d.y - i * 4 - k, 3 + (i % 2), 3, i % 2 ? '#404048' : '#707078');
+    }
+    const spr = S.BROKEN_DRONE;
+    if (onGround) return S.drawSprite(ctx, spr, d.x, d.y + 2, { outline: true });
+    ctx.save();
+    ctx.translate(Math.round(d.x + C.droneW / 2), Math.round(d.y + C.droneH / 2));
+    ctx.rotate(fx.fallAge * 9);
+    S.drawSprite(ctx, spr, -C.droneW / 2, -C.droneH / 2, { outline: true });
+    ctx.restore();
+  }
 
   // ---------- 結局報紙（E3～E5） ----------
   // 報紙標題（換行符號是標題換行的地方）、副標、照片說明。墜毀結局照最後撞到的東西，每一種都有自己的標題。
@@ -940,11 +1068,15 @@
     }
     const paper = document.getElementById('paper');
     if (paper) {
+      const over = document.getElementById('over');
       paper.classList.remove('fly');
+      if (over) over.classList.remove('slam');
       void paper.offsetWidth; // 重新播放飛進來的動畫
       paper.classList.add('fly');
+      if (over) over.classList.add('slam');
     }
-    sfx('paper', 0.45);
+    sfx('flutter');
+    sfx('paper', 1.01); // 拍下去的那一下（動畫 78% ≈ 1.01 秒）
   }
 
   // ---------- 音效（B）：用程式產生的古早味電子音，沒有版權問題 ----------
@@ -998,10 +1130,11 @@
     oops: (a, t) => { tone(a, t, 330, 0.12, 'sawtooth', 0.05, 220); tone(a, t + 0.12, 220, 0.2, 'sawtooth', 0.05, 150); }, // 噴錯：噗噗
     pop: (a, t) => noise(a, t, 0.12, 0.08, 1200), // 煙圈散掉
     hurt: (a, t) => { noise(a, t, 0.18, 0.2, 700); tone(a, t, 180, 0.18, 'square', 0.06, 80); }, // 撞到
-    crash: (a, t) => { tone(a, t, 700, 0.9, 'triangle', 0.08, 60); noise(a, t + 0.85, 0.4, 0.25, 500); }, // 墜落：咻～碰
+    crash: (a, t) => { noise(a, t, 0.35, 0.5, 900); tone(a, t, 90, 0.3, 'square', 0.12, 40); tone(a, t + 0.2, 900, 0.8, 'triangle', 0.08, 60); noise(a, t + 1, 0.4, 0.3, 500); }, // 墜落：碰！咻～碰
     clear: (a, t) => [523, 659, 784, 1047].forEach((f, i) => tone(a, t + i * 0.13, f, i === 3 ? 0.4 : 0.12, 'square', 0.06)), // 通關：小號角
     busted: (a, t) => { for (let i = 0; i < 4; i++) tone(a, t + i * 0.25, i % 2 ? 660 : 880, 0.24, 'square', 0.05); }, // 警笛
-    paper: (a, t) => noise(a, t, 0.12, 0.3, 2500), // 報紙貼上來：啪
+    flutter: (a, t) => { for (let i = 0; i < 5; i++) noise(a, t + i * 0.2, 0.12, 0.05, 1800 + (i % 2) * 900); }, // 報紙飄下來：沙沙
+    paper: (a, t) => { noise(a, t, 0.18, 0.45, 2200); tone(a, t, 140, 0.16, 'square', 0.12, 60); }, // 報紙拍下去：啪！
   };
   function sfx(name, delay = 0) {
     const a = audio();
@@ -1049,6 +1182,16 @@
     ctx.fillStyle = color;
     ctx.fillText(str, x, y);
   }
+  // 教學圖的標示：深色（或指定顏色）底的標籤，畫面縮小時也看得清楚（12-08 試玩：白字、紅字看不清楚）
+  function tag(str, x, y, bg = 'rgba(16, 24, 40, 0.88)', color = '#ffffff') {
+    ctx.font = '13px GamePixelTC, sans-serif';
+    const w = Math.ceil((ctx.measureText && ctx.measureText(str).width) || str.length * 13);
+    rect(x - 4, y - 3, w + 8, 19, '#ffffff');
+    rect(x - 3, y - 2, w + 6, 17, bg);
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = color;
+    ctx.fillText(str, x, y);
+  }
   function ring(x, y, r, color, width = 2) {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
@@ -1057,11 +1200,13 @@
     ctx.stroke();
   }
   function box(r, color) {
+    // 粗紅框加白色外框，縮小時也看得到
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffffff';
+    ctx.strokeRect(Math.round(r.x) - 3, Math.round(r.y) - 3, r.w + 6, r.h + 6);
+    ctx.lineWidth = 2;
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([2, 2]);
-    ctx.strokeRect(Math.round(r.x) - 2.5, Math.round(r.y) - 2.5, r.w + 5, r.h + 5);
-    ctx.setLineDash([]);
+    ctx.strokeRect(Math.round(r.x) - 3, Math.round(r.y) - 3, r.w + 6, r.h + 6);
   }
   function stream(s, tx, ty) {
     const d = s.drone;
@@ -1073,7 +1218,7 @@
   const TUTORIAL = [
     {
       title: '操作方式',
-      text: () => (isTouch() ? ['左手：左半邊按住拖，無人機往那邊飛', '右手：右半邊按住往一個方向推，就往那邊噴水'] : ['方向鍵或 WASD：移動', '滑鼠瞄準，按左鍵噴水（按住連射）']),
+      text: () => (isTouch() ? ['左手：左半邊按住拖，無人機往那邊飛', '右手：右半邊按住往一個方向推，就往那邊噴水'] : ['WASD：移動', '滑鼠瞄準，按左鍵噴水（按住連射）']),
       draw() {
         const s = photoScene({ time: 5, scrollX: 400 }, { mode: 'play' });
         s.drone = { x: 70, y: 50, vy: 0 };
@@ -1085,22 +1230,26 @@
           ring(34, 124, 18, 'rgba(255,255,255,0.8)');
           ctx.fillStyle = 'rgba(255,255,255,0.9)';
           ctx.fillRect(42, 116, 8, 8);
-          label('移動', 22, 94);
+          tag('移動', 20, 90);
           ring(206, 124, 18, 'rgba(160,220,255,0.9)');
           ctx.fillStyle = 'rgba(160,220,255,0.95)';
           ctx.fillRect(210, 128, 8, 8);
-          label('噴水', 194, 94);
+          tag('噴水', 192, 90);
         } else {
-          for (const [k, x, y] of [['W', 26, 100], ['A', 12, 114], ['S', 26, 114], ['D', 40, 114]]) {
-            ctx.fillStyle = '#f8f0d8';
-            ctx.fillRect(x, y, 12, 12);
+          // 大一點的 WASD 鍵帽
+          for (const [k, x, y] of [['W', 26, 96], ['A', 8, 114], ['S', 26, 114], ['D', 44, 114]]) {
+            rect(x - 1, y - 1, 18, 18, '#203048');
+            rect(x, y, 16, 14, '#f8f0d8');
+            rect(x, y + 14, 16, 2, '#a8a090');
+            ctx.font = '13px GamePixelTC, sans-serif';
+            ctx.textBaseline = 'top';
             ctx.fillStyle = '#203048';
-            ctx.fillRect(x, y + 11, 12, 1);
-            label(k, x + 3, y + 1, '#203048', 10);
+            ctx.fillText(k, x + 4, y + 1);
           }
-          label('移動', 14, 84);
-          ring(154, p.y + 8, 5, '#ffffff', 1);
-          label('滑鼠瞄準', 166, 92);
+          tag('移動', 14, 72);
+          ring(154, p.y + 8, 7, '#203048', 4);
+          ring(154, p.y + 8, 7, '#ffffff', 2);
+          tag('滑鼠瞄準', 150, 84);
         }
       },
     },
@@ -1120,7 +1269,7 @@
         stream(s, p.x + 4, p.y + 8);
         renderGame(s, { photo: true, drone: true });
         for (const o of [tree, bird, ringO]) for (const r of G.obstacleRects(o)) box(r, '#ff4040');
-        label('撞到扣血', 150, 4, '#ff8080');
+        tag('撞到扣血', 150, 6, '#c02020');
       },
     },
     {
@@ -1138,12 +1287,19 @@
         // 禁止符號：紅圈加一條斜線，圈住被噴到的路人
         const cx = w.x + 4;
         const cy = w.y + 10;
+        ring(cx, cy, 15, '#ffffff', 6);
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, cy - 10);
+        ctx.lineTo(cx + 10, cy + 10);
+        ctx.stroke();
         ring(cx, cy, 15, '#ff3030', 3);
         ctx.beginPath();
         ctx.moveTo(cx - 10, cy - 10);
         ctx.lineTo(cx + 10, cy + 10);
         ctx.stroke();
-        label('不要噴！', cx + 20, cy - 30, '#ff8080');
+        tag('不要噴！', cx + 18, cy - 34, '#c02020');
       },
     },
   ];
