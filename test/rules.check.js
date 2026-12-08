@@ -834,16 +834,20 @@ test('P4 場景：樹下下象棋、放學、公車站排隊（只有一個抽�
     const s = G.createGame(seed);
     s.hp = 1e9;
     const counted = new Set();
-    for (let i = 0; i < Math.round(150 / DT); i++) {
+    for (let i = 0; i < Math.round(90 / DT); i++) {
       G.step(s, idle());
       for (const o of s.props) {
         if (counted.has(o)) continue;
         counted.add(o);
         if (o.type === 'chess') {
-          const tree = s.obstacles.find((q) => q.type === 'tree' && Math.abs(q.x + 16 - o.x) < 1);
-          assert.ok(tree, '棋桌在樹下');
+          // 12-08：黃昏在樹幹左邊，夜晚在右邊
+          const left = G.phaseAt(s.time) === 'dusk';
+          const tree = s.obstacles.find((q) => q.type === 'tree' && Math.abs((left ? q.x - 24 : q.x + 16) - o.x) < 1);
+          assert.ok(tree, `棋桌在樹${left ? '左' : '右'}邊`);
+          assert.ok(G.phaseAt(s.time) !== 'day', '白天沒有下棋');
           const players = s.walkers.filter((p) => p.kind === 'chess' && Math.abs(p.x - o.x) < 15);
           assert.equal(players.length, 2, '兩個阿公');
+          assert.ok(players.every((p) => p.x >= W), '人不會一出來就在畫面裡');
           assert.ok(s.smokers.some((p) => p.look === 1 && Math.abs(p.x - o.x) < 6), '旁邊有蹲著抽菸的人在看');
           seen.chess = true;
         }
@@ -852,6 +856,10 @@ test('P4 場景：樹下下象棋、放學、公車站排隊（只有一個抽�
           const smokers = s.smokers.filter((p) => p.x > o.x && p.x < o.x + 45 && p.lane === 1);
           assert.equal(queue.length + smokers.length, 3, '排三個人');
           assert.equal(smokers.length, 1, '其中一個在抽菸');
+          // 12-08：黃昏抽菸的人在最左邊；夜晚在中間或右邊
+          const ahead = queue.filter((p) => p.x < smokers[0].x).length;
+          if (G.phaseAt(s.time) === 'dusk') assert.equal(ahead, 0, '黃昏：抽菸的在最左邊');
+          else assert.ok(ahead >= 1, '夜晚：抽菸的在中間或右邊');
           seen.bus = true;
         }
       }
@@ -975,15 +983,33 @@ function whoAppears(seeds, seconds) {
 }
 
 test('N3、N4 每個時段出現的人和鳥不一樣', () => {
-  const a = whoAppears([1, 2, 3, 4], 200);
+  const a = whoAppears([1, 2, 3, 4, 5, 6, 7, 8], 100);
   const has = (ph, list) => list.forEach((k) => assert.ok(a[ph].has(k), `${ph} 要有 ${k}`));
   const not = (ph, list) => list.forEach((k) => assert.ok(!a[ph].has(k), `${ph} 不會有 ${k}`));
-  has('day', ['office', 'worker', 'uncle', 'dog', 'queue', 'chess', 'sparrow', 'dove']);
-  not('day', ['youth', 'student', 'jogger', 'bat']);
-  has('dusk', ['office', 'uncle', 'student', 'dog', 'queue', 'bat', 'sparrow', 'dove']);
-  not('dusk', ['youth', 'jogger']);
-  has('night', ['youth', 'office', 'uncle', 'jogger', 'dog', 'queue', 'bat']);
-  not('night', ['student', 'chess', 'worker', 'sparrow', 'dove']);
+  // 12-08：白天只有一個一個的人（沒有排隊、下棋）；黃昏沒有蝙蝠
+  has('day', ['office', 'worker', 'uncle', 'dog', 'student', 'sparrow', 'dove']);
+  not('day', ['youth', 'jogger', 'bat', 'queue', 'chess', 'bus']);
+  has('dusk', ['office', 'uncle', 'student', 'dog', 'queue', 'chess', 'sparrow', 'dove']);
+  not('dusk', ['youth', 'jogger', 'bat']);
+  has('night', ['youth', 'office', 'uncle', 'jogger', 'dog', 'queue', 'chess', 'bat']);
+  not('night', ['student', 'sparrow', 'dove']);
+});
+
+test('N3 夜晚的工地師傅只在下棋那裡，不會自己一個人出現', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    s.time = C.phase.night;
+    const seen = new Set();
+    for (let i = 0; i < Math.round(30 / DT); i++) {
+      G.step(s, idle());
+      for (const p of s.smokers) {
+        if (seen.has(p)) continue;
+        seen.add(p);
+        if (p.look === 1) assert.ok(s.props.some((o) => o.type === 'chess' && Math.abs(o.x - p.x) < 6), '工地師傅在棋桌旁邊');
+      }
+    }
+  }
 });
 
 test('N3 夜晚騎樓下兩個年輕人面對面站著抽菸', () => {
