@@ -326,10 +326,12 @@
   }
 
   // N3：每個時段出現的人不一樣。[場景, 機率]；lone 是一個抽菸的人，從 LONE_LOOKS 挑樣子
+  // 12-08 試玩：時段要有難度差異。白天只有一個一個出現的人；黃昏開始有站在一起的（抽菸的人在最左邊，比較好噴）；
+  // 夜晚抽菸的人可能在中間或右邊（要先飛過左邊的人才噴得到）
   const SCENES = {
-    day: [['lone', 0.64], ['dog', 0.18], ['bus', 0.18]],
-    dusk: [['lone', 0.46], ['students', 0.3], ['dog', 0.1], ['bus', 0.14]],
-    night: [['lone', 0.42], ['pair', 0.16], ['jogger', 0.22], ['dog', 0.08], ['bus', 0.12]],
+    day: [['lone', 0.66], ['dog', 0.17], ['student', 0.17]],
+    dusk: [['lone', 0.46], ['students', 0.26], ['dog', 0.1], ['bus', 0.18]],
+    night: [['lone', 0.42], ['pair', 0.16], ['jogger', 0.2], ['dog', 0.06], ['bus', 0.16]],
   };
   // 樣子：0 上班族、1 工地師傅、2 藍白拖阿伯、3 騎樓下的年輕人（只在夜晚）
   const LONE_LOOKS = { day: [0, 1, 2], dusk: [0, 0, 2, 2, 1], night: [3, 3, 0, 2] };
@@ -358,6 +360,10 @@
       const lane = 1 + Math.floor(r() * 2);
       for (let i = 0; i < n; i++) addWalker(s, 'student', W + 4 + i * 11, i % 2 ? lane - 1 : lane, { walk });
       width = n * 11;
+    } else if (scene === 'student') {
+      // 白天：一個學生自己走
+      addWalker(s, 'student', W + 4, Math.floor(r() * 3), { walk: r() < 0.6 ? -1 : 1 });
+      width = 10;
     } else if (scene === 'dog') {
       // 遛狗
       addWalker(s, 'dog', W + 4, Math.floor(r() * 3), { walk: r() < 0.5 ? -1 : 1 });
@@ -375,7 +381,7 @@
       // 公車站排隊：其中一個在抽菸
       s.props.push({ type: 'bus', x: W + 4 });
       const n = 3;
-      const who = Math.floor(r() * n);
+      const who = phase === 'dusk' ? 0 : 1 + Math.floor(r() * (n - 1)); // 黃昏抽菸的人在最左邊；夜晚在中間或右邊
       for (let i = 0; i < n; i++) {
         const x = W + 12 + i * 11;
         if (i === who) addSmoker(s, 0, x, 1, { move: 'stand' });
@@ -387,13 +393,18 @@
     s.nextSmokerAt = s.scrollX + width + (lerp(110, 45, f) + r() * lerp(70, 40, f)) * C.spacing;
   }
 
-  // 樹下下象棋（P4）：兩個阿公坐在樹幹右邊下棋，後面蹲著一個抽菸的人在看
-  function addChessScene(s, tree) {
-    s.props.push({ type: 'chess', x: tree.x + 16 });
-    addWalker(s, 'chess', tree.x + 7, 1, { face: 1 });
-    addWalker(s, 'chess', tree.x + 28, 1, { face: -1 });
+  // 樹下下象棋（P4）：兩個阿公下棋，後面蹲著一個抽菸的人在看
+  // 黃昏在樹幹左邊（比較好噴）；夜晚在樹幹右邊（要先飛過樹再往回噴，最難，12-08 試玩）
+  const CHESS_LEFT_SHIFT = 36; // 在左邊時，整棵樹往右挪，人才不會一出來就在畫面裡
+  function addChessScene(s, tree, side) {
+    // 右邊的位置；左邊時以樹幹為中心左右對稱：x' = 樹幹 + 4 －（x － 樹幹）－ 寬
+    const at = (dx, w) => (side === 'left' ? tree.x + 4 - dx - w : tree.x + dx);
+    const face = (f) => (side === 'left' ? -f : f);
+    s.props.push({ type: 'chess', x: at(16, 12) });
+    addWalker(s, 'chess', at(7, 8), 1, { face: face(1) });
+    addWalker(s, 'chess', at(28, 8), 1, { face: face(-1) });
     // 看棋的人是蹲著的工地師傅：藍白拖阿伯在樹旁邊不能吐煙圈（O4），放他在這裡會一直不吐（12-07 試玩）
-    addSmoker(s, 1, tree.x + 18, 0, { move: 'stand' });
+    addSmoker(s, 1, at(18, 8), 0, { move: 'stand' });
   }
 
   function spawnObstacle(s) {
@@ -401,15 +412,25 @@
     const type = OBSTACLE_TYPES[Math.min(3, Math.floor(r() * 4))];
     const o = { ...makeObstacle(type, r), x: W + 14, age: r() * 6 };
     s.obstacles.push(o);
-    if (type === 'tree' && r() < 0.4 && phaseAt(s.time) !== 'night') addChessScene(s, o); // 晚上沒有人在樹下下棋
+    const phase = phaseAt(s.time);
+    let shift = 0;
+    if (type === 'tree' && phase !== 'day' && r() < 0.4) {
+      // 白天沒有；黃昏在樹的左邊、夜晚在右邊（路燈下下棋）
+      const side = phase === 'dusk' ? 'left' : 'right';
+      if (side === 'left') {
+        shift = CHESS_LEFT_SHIFT;
+        o.x += shift;
+      }
+      addChessScene(s, o, side);
+    }
     // O4：兩個固定障礙物之間至少 80 像素，一定有時間上下閃。
     const f = density(s.time);
-    s.nextObstacleAt = s.scrollX + (lerp(140, 80, f) + r() * lerp(70, 50, f)) * C.spacing;
+    s.nextObstacleAt = s.scrollX + shift + (lerp(140, 80, f) + r() * lerp(70, 50, f)) * C.spacing;
   }
 
   const BIRDS_BY_PHASE = {
     day: [['sparrow', 0.55], ['dove', 0.45]],
-    dusk: [['bat', 0.35], ['sparrow', 0.35], ['dove', 0.3]],
+    dusk: [['sparrow', 0.5], ['dove', 0.5]], // 12-08：黃昏不要蝙蝠
     night: [['bat', 1]],
   };
   function spawnBird(s) {
@@ -418,7 +439,7 @@
     s.nextBirdIn = lerp(3.5, 1.2, f) + r() * 1.5;
     // 右邊剛出現的鳥還很近時先不放，避免疊在一起擋住路。
     if (s.obstacles.some((o) => BIRD_TYPES.includes(o.type) && o.x > W - 60)) return;
-    // N4：白天麻雀和斑鳩；黃昏開始有蝙蝠、斑鳩變少；夜晚只有蝙蝠
+    // N4：白天、黃昏麻雀和斑鳩；夜晚只有蝙蝠
     const kind = pick(r, BIRDS_BY_PHASE[phaseAt(s.time)]);
     if (kind === 'bat') {
       const baseY = 30 + r() * 54; // 高度範圍和麻雀群差不多，上面或下面一定留得出空隙（O4）
