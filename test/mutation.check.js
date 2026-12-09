@@ -19,7 +19,7 @@ const ALL_MUTANTS = [
   ['12-09 辣椒醬會往下掉', 'core', 'const g = w.g || 0; // 辣椒醬會往下掉', 'const g = 0;'],
   ['12-09 辣椒醬越掉越快', 'core', '    w.vy += g * DT;', '    w.vy += 0;'],
   ['12-09 辣椒醬角度算好、掉在準心上', 'core', 'const th = Math.atan((v * v - Math.sqrt(disc)) / (g * x));', 'const th = Math.atan2(up, x);'],
-  ['12-09 辣椒醬版是辣椒醬', 'core', "weapon: 'chili',", "weapon: 'water',"],
+  ['12-09 沒選過武器就是水槍', 'core', "weapon: 'water',", "weapon: 'chili',"],
   ['12-09 辣到亂跑也會跑出畫面', 'core', 'C.fleeSpeed * (1 + 1.15 * Math.sin(', 'C.fleeSpeed * (0.2 + 1.15 * Math.sin('],
   ['C4 準心很近也照準心方向', 'core', 'if (len < 1e-6) return', 'if (len < 1) return'],
   ['C5 射速', 'core', 'fireInterval: 1 / 12,', 'fireInterval: 1 / 6,'],
@@ -127,7 +127,7 @@ const ALL_MUTANTS = [
   ['R3 輔助瞄準差太多不對準', 'main', 'if (diff < bestDiff) {', 'if (true) {'],
   ['R4 點一下繼續', 'main', "setMode('play'); // 點一下繼續", "// 點一下繼續"],
   ['R4 暫停時放開手指', 'main', "if (m !== 'play') stopTouches();", ''],
-  ['S2 別的分頁破紀錄時更新顯示', 'main', 'if (e.key !== BEST_KEY) return;', 'return;'],
+  ['S2 別的分頁破紀錄時更新顯示', 'main', 'if (e.key !== bestKey()) return;', 'return;'],
   ['E1 90 秒通關', 'core', 'clearAt: 90,', 'clearAt: 120,'],
   ['E1 剩下的血換分數', 'core', 's.bonus = s.hp * C.hpBonus;', 's.bonus = C.hpBonus;'],
   ['E1 通關分數加上去', 'core', 's.score += s.bonus;', ''],
@@ -192,6 +192,10 @@ const ALL_MUTANTS = [
   ['留友看 被噴濕的不喊', 'core', "q.group === p.group && q.state === 'ok'", 'q.group === p.group'],
   ['留友看 排隊是同一組', 'core', "else addWalker(s, 'queue', x, 1, { face: -1, group });", "else addWalker(s, 'queue', x, 1, { face: -1 });"],
   ['N3 鹹酥雞攤最後一個人不會一出生就被刪', 'core', 's.walkers = s.walkers.filter((p) => p.x > -30 && p.x < W + 90);', 's.walkers = s.walkers.filter((p) => p.x > -30 && p.x < W + 60);'],
+  ['12-09 換武器會記住', 'main', 'localStorage.setItem(WEAPON_KEY, C.weapon);', ''],
+  ['12-09 打開時用上次選的武器', 'main', "if (wpn === 'water' || wpn === 'chili') C.weapon = wpn;", ''],
+  ['12-09 兩種武器的最高分分開', 'main', "(C.weapon === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog')", "('smoke-patrol-best-smog')"],
+  ['12-09 換武器後顯示那個武器的最高分', 'main', 'STREAM = streamLen();\n    best = readBest();', 'STREAM = streamLen();'],
   ['E2 被抓動畫播完才結束', 'core', "if (s.overTimer >= (s.mode === 'busted' ? C.bustScene : 1.5)) {", 'if (s.overTimer >= 1.5) {'],
 ];
 const only = process.argv[2];
@@ -208,10 +212,11 @@ for (const f of Object.values(FILES)) {
   }
 }
 
-function run(file, source) {
+// 名字有「辣」的（辣椒醬才有的規則）用辣椒醬跑測試，其他用水槍（預設）
+function run(file, source, weapon) {
   const f = FILES[file];
   fs.writeFileSync(path.join(tmp, f.src), source);
-  const r = spawnSync(process.execPath, ['--test', path.join(tmp, f.test)], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['--test', path.join(tmp, f.test)], { encoding: 'utf8', env: { ...process.env, WEAPON: weapon || '' } });
   fs.writeFileSync(path.join(tmp, f.src), original[f.src]);
   const out = r.stdout + r.stderr;
   const pass = Number((r.stdout.match(/^# pass (\d+)/m) || [])[1]);
@@ -226,7 +231,7 @@ function run(file, source) {
 let missed = 0;
 try {
   for (const file of Object.keys(FILES)) {
-    if (!run(file, original[FILES[file].src]).ok) throw new Error(`沒改壞時 ${FILES[file].test} 就失敗了，先修好測試`);
+    for (const w of ['water', 'chili']) if (!run(file, original[FILES[file].src], w).ok) throw new Error(`沒改壞時 ${FILES[file].test}（${w}）就失敗了，先修好測試`);
   }
   for (const [rule, file, from, to] of MUTANTS) {
     const src = original[FILES[file].src];
@@ -236,7 +241,7 @@ try {
       missed++;
       continue;
     }
-    const r = run(file, src.replace(from, to));
+    const r = run(file, src.replace(from, () => to), rule.includes('辣') ? 'chili' : 'water');
     if (!r.caught) missed++;
     const why = r.caught ? `（${r.fail} 項失敗）` : r.crashed ? '（改壞的程式出錯，不算）' : '';
     console.log(`${r.caught ? '✓ 抓到' : '✗ 沒抓到'}  ${rule}${why}`);

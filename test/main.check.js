@@ -9,7 +9,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const G = require(path.join(__dirname, '..', 'site', 'game-core.js'));
-const BEST = G.C.weapon === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog'; // 辣椒醬版的最高分另外存
+// 兩種武器都要測：WEAPON=chili node --test test/main.check.js（沒寫就是水槍）
+if (process.env.WEAPON) G.C.weapon = process.env.WEAPON;
+const START_WEAPON = G.C.weapon;
+const BEST = START_WEAPON === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog'; // 兩種武器的最高分分開存
 const MAIN = fs.readFileSync(path.join(__dirname, '..', 'site', 'main.js'), 'utf8');
 
 function listeners() {
@@ -40,13 +43,13 @@ function boot(storage = new Map(), fresh = false) {
   const others = {}; // 報紙、教學上的其他文字
   const canvas = el({ getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 720, height: 480 }) });
   const stage = el();
-  const extras = { stick: el(), knob: el(), aimStick: el(), aimKnob: el(), pauseBtn: el(), howBtn: el(), muteBtn: el() };
+  const extras = { stick: el(), knob: el(), aimStick: el(), aimKnob: el(), pauseBtn: el(), howBtn: el(), muteBtn: el(), weaponBtn: el() };
   const doc = {
     hidden: false,
     ...listeners(),
     documentElement: { classList: classes() },
     getElementById: (id) => ({ stage, game: canvas, ...screens, ...extras })[id],
-    querySelectorAll: () => bests,
+    querySelectorAll: (sel) => (sel === '[data-best]' ? bests : [(others[sel] = others[sel] || el())]),
     querySelector: (sel) => (sel === '[data-score]' ? score : sel === '[data-new]' ? isNew : (others[sel] = others[sel] || el())),
   };
   const Sprites = new Proxy({ THEMES: { day: {} }, mixTheme: () => ({}), loadFont: () => Promise.resolve(true) }, { get: (t, k) => (k in t ? t[k] : noop) });
@@ -275,7 +278,7 @@ const angle = (w) => (assert.ok(w, '有射出水'), (Math.atan2(w.vy, w.vx) * 18
 
 test('R3 右半邊按住拖是瞄準搖桿：往哪推就往那個方向射，按住連射，放開就停', async (ctx) => {
   G.C.weapon = 'water'; // 搖桿方向的規則用水槍測（辣椒醬會往下掉，射出的角度另外算，見 rules.check.js）
-  ctx.after(() => { G.C.weapon = 'chili'; });
+  ctx.after(() => { G.C.weapon = START_WEAPON; });
   const t = await startedByTouch();
   const g = t.api.game;
   g.drone.x = 60;
@@ -300,7 +303,7 @@ test('R3 右半邊按住拖是瞄準搖桿：往哪推就往那個方向射，�
 
 test('R3 只按一下沒有推：照上一次的方向射一發（還沒推過是往右下）；按著還沒推不會射', async (ctx) => {
   G.C.weapon = 'water'; // 搖桿方向的規則用水槍測（辣椒醬會往下掉，射出的角度另外算，見 rules.check.js）
-  ctx.after(() => { G.C.weapon = 'chili'; });
+  ctx.after(() => { G.C.weapon = START_WEAPON; });
   const t = await startedByTouch();
   const g = t.api.game;
   g.drone.x = 60;
@@ -326,7 +329,7 @@ test('R3 只按一下沒有推：照上一次的方向射一發（還沒推過�
 
 test('R3 輔助瞄準：方向差一點點會自動對準那個人（連他走的方向一起算），差太多就不會', async (ctx) => {
   G.C.weapon = 'water'; // 搖桿方向的規則用水槍測（辣椒醬會往下掉，射出的角度另外算，見 rules.check.js）
-  ctx.after(() => { G.C.weapon = 'chili'; });
+  ctx.after(() => { G.C.weapon = START_WEAPON; });
   const t = await startedByTouch();
   const g = t.api.game;
   g.drone.x = 40;
@@ -538,4 +541,30 @@ test('B 報紙版面看空氣品質：寫出登在哪一版、還差幾 % 上更
   assert.equal(t.others['[data-goal]'].hidden, false);
   assert.equal(t.others['[data-goal]'].textContent, '再 20% 就能登上頭版');
   assert.equal((t.others['[data-combo]'] || {}).textContent, 7);
+});
+
+test('12-09 封面可以換武器：水槍 ⇄ 辣椒醬，記住上次選的，最高分分開記', async (ctx) => {
+  ctx.after(() => { G.C.weapon = START_WEAPON; });
+  const storage = new Map([['smoke-patrol-best-smog', '74'], ['smoke-patrol-best-chili', '30']]);
+  G.C.weapon = 'water';
+  const t = boot(storage);
+  assert.equal(t.extras.weaponBtn.textContent, '武器：水槍', '沒選過就是水槍');
+  assert.equal(t.bests[0].textContent, '74%');
+  assert.equal(t.others['[data-verb]'].textContent, '射水');
+  t.extras.weaponBtn.emit('click');
+  assert.equal(G.C.weapon, 'chili');
+  assert.equal(t.extras.weaponBtn.textContent, '武器：辣椒醬');
+  assert.equal(storage.get('smoke-patrol-weapon'), 'chili', '記住選了辣椒醬');
+  assert.equal(t.bests[0].textContent, '30%', '顯示辣椒醬自己的最高分');
+  assert.equal(t.others['[data-verb]'].textContent, '噴辣椒醬');
+  assert.equal(t.others['[data-ad]'].textContent, '不怕辣');
+  assert.equal(t.api.mode, 'title', '按按鈕不會開始遊戲');
+  G.C.weapon = 'water';
+  const t2 = boot(storage); // 下次打開
+  assert.equal(G.C.weapon, 'chili', '下次打開還是辣椒醬');
+  assert.equal(t2.extras.weaponBtn.textContent, '武器：辣椒醬');
+  t2.extras.weaponBtn.emit('click');
+  assert.equal(G.C.weapon, 'water');
+  assert.equal(t2.bests[0].textContent, '74%', '換回水槍，水槍的 74% 還在');
+  assert.equal(storage.get('smoke-patrol-best-smog'), '74');
 });

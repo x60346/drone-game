@@ -6,6 +6,9 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const G = require(path.join(__dirname, '..', 'site', 'game-core.js'));
 const { W, GROUND_Y, LANES, SKY_BOTTOM, DT, C } = G;
+const DEFAULT_WEAPON = C.weapon;
+// 兩種武器都要測：WEAPON=chili node test/rules.check.js 用辣椒醬跑全部的規則（沒寫就是水槍）
+if (process.env.WEAPON) C.weapon = process.env.WEAPON;
 
 const idle = () => ({ up: false, down: false, left: false, right: false, fire: false, aimX: 0, aimY: 0 });
 function run(s, input, seconds) {
@@ -45,10 +48,14 @@ test('C2 不能飛出畫面，最低到行人頭頂上方，碰到不扣血', ()
   assert.equal(s.hp, C.hp);
 });
 
+test('12-09 沒選過武器就是原本的水槍', () => {
+  assert.equal(DEFAULT_WEAPON, 'water');
+});
+
 test('C4 水槍：水彈直線飛向準心', () => {
   const s = quiet();
   const keep = C.weapon;
-  C.weapon = 'water'; // 辣椒醬版也留著水槍的規則
+  C.weapon = 'water';
   s.drone = { x: 50, y: 30, vy: 0 };
   const ox = 50 + C.droneW / 2;
   const oy = 30 + C.droneH - 2;
@@ -63,7 +70,8 @@ test('C4 水槍：水彈直線飛向準心', () => {
 });
 
 test('12-09 辣椒醬版：辣椒醬會往下掉（不是直線），但會掉在準心上', () => {
-  assert.equal(C.weapon, 'chili');
+  const keep = C.weapon;
+  C.weapon = 'chili';
   for (const [ax, ay] of [[60, 80], [150, 100], [-120, 90], [180, 20], [30, 110]]) {
     const s = quiet();
     s.drone = { x: 30, y: 20, vy: 0 };
@@ -85,6 +93,7 @@ test('12-09 辣椒醬版：辣椒醬會往下掉（不是直線），但會掉�
     assert.ok(w.vy > vy0 + 10, '會往下掉（越來越往下）');
     assert.ok(near < 2, `經過準心 (${ax}, ${ay})：差 ${near.toFixed(2)}`);
   }
+  C.weapon = keep;
 });
 
 test('C5 按住左鍵連續噴出，每秒 12 發（看起來像水柱）', () => {
