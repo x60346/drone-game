@@ -9,6 +9,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const G = require(path.join(__dirname, '..', 'site', 'game-core.js'));
+const BEST = G.C.weapon === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog'; // 辣椒醬版的最高分另外存
 const MAIN = fs.readFileSync(path.join(__dirname, '..', 'site', 'main.js'), 'utf8');
 
 function listeners() {
@@ -181,7 +182,7 @@ test('K3、C7 暫停很久再繼續，不會一下子補跑', async () => {
 test('S2 另一個分頁已經存了比較高的分數，這一頁低分結束不會蓋掉，也不顯示新紀錄', async () => {
   const storage = new Map();
   const t = await started(storage);
-  storage.set('smoke-patrol-best-smog', '80'); // 另一個分頁在這一頁開始後才破紀錄
+  storage.set(BEST, '80'); // 另一個分頁在這一頁開始後才破紀錄
   const g = t.api.game;
   g.time = G.C.clearAt / 2; // 撐了一半、沒漏人：墜毀後空氣品質 50%
   g.hp = 1;
@@ -190,7 +191,7 @@ test('S2 另一個分頁已經存了比較高的分數，這一頁低分結束�
   g.drone.y = 80;
   for (let i = 0; i < 200; i++) t.frame(17);
   assert.equal(t.api.mode, 'over');
-  assert.equal(storage.get('smoke-patrol-best-smog'), '80');
+  assert.equal(storage.get(BEST), '80');
   assert.equal(t.isNew.hidden, true, '不是新紀錄');
   assert.equal(t.api.best, 80);
 });
@@ -199,8 +200,8 @@ test('S2 別的分頁破紀錄時，這一頁顯示的最高分跟著更新', as
   const storage = new Map();
   const t = boot(storage);
   await new Promise((r) => setImmediate(r));
-  storage.set('smoke-patrol-best-smog', '80');
-  t.win.emit('storage', { key: 'smoke-patrol-best-smog' });
+  storage.set(BEST, '80');
+  t.win.emit('storage', { key: BEST });
   assert.equal(String(t.bests[0].textContent), '80%');
 });
 
@@ -214,7 +215,7 @@ test('S2 自己破紀錄會存起來', async () => {
   g.obstacles.push({ ...G.makeObstacle('tree', () => 0.5), x: g.drone.x + 7, age: 0 });
   g.drone.y = 80;
   for (let i = 0; i < 200; i++) t.frame(17);
-  assert.equal(storage.get('smoke-patrol-best-smog'), '50', '撐一半：剩下一半時間算成汙染');
+  assert.equal(storage.get(BEST), '50', '撐一半：剩下一半時間算成汙染');
   assert.equal(t.isNew.hidden, false, '顯示新紀錄');
 });
 
@@ -272,7 +273,9 @@ function pushAim(t, id, x, y, deg) {
 }
 const angle = (w) => (assert.ok(w, '有射出水'), (Math.atan2(w.vy, w.vx) * 180) / Math.PI);
 
-test('R3 右半邊按住拖是瞄準搖桿：往哪推就往那個方向射，按住連射，放開就停', async () => {
+test('R3 右半邊按住拖是瞄準搖桿：往哪推就往那個方向射，按住連射，放開就停', async (ctx) => {
+  G.C.weapon = 'water'; // 搖桿方向的規則用水槍測（辣椒醬會往下掉，射出的角度另外算，見 rules.check.js）
+  ctx.after(() => { G.C.weapon = 'chili'; });
   const t = await startedByTouch();
   const g = t.api.game;
   g.drone.x = 60;
@@ -295,7 +298,9 @@ test('R3 右半邊按住拖是瞄準搖桿：往哪推就往那個方向射，�
   assert.ok(g.waters.every((w) => before.has(w)), '放開後不再射');
 });
 
-test('R3 只按一下沒有推：照上一次的方向射一發（還沒推過是往右下）；按著還沒推不會射', async () => {
+test('R3 只按一下沒有推：照上一次的方向射一發（還沒推過是往右下）；按著還沒推不會射', async (ctx) => {
+  G.C.weapon = 'water'; // 搖桿方向的規則用水槍測（辣椒醬會往下掉，射出的角度另外算，見 rules.check.js）
+  ctx.after(() => { G.C.weapon = 'chili'; });
   const t = await startedByTouch();
   const g = t.api.game;
   g.drone.x = 60;
@@ -319,7 +324,9 @@ test('R3 只按一下沒有推：照上一次的方向射一發（還沒推過�
   assert.ok(Math.abs(Math.abs(angle(g.waters[n])) - 180) < 3, '照上一次的方向（往左）');
 });
 
-test('R3 輔助瞄準：方向差一點點會自動對準那個人（連他走的方向一起算），差太多就不會', async () => {
+test('R3 輔助瞄準：方向差一點點會自動對準那個人（連他走的方向一起算），差太多就不會', async (ctx) => {
+  G.C.weapon = 'water'; // 搖桿方向的規則用水槍測（辣椒醬會往下掉，射出的角度另外算，見 rules.check.js）
+  ctx.after(() => { G.C.weapon = 'chili'; });
   const t = await startedByTouch();
   const g = t.api.game;
   g.drone.x = 40;
@@ -468,7 +475,7 @@ test('E5 通關：報紙寫通關標題；全部噴到是空氣品質 100%、ㄅ
     g.time = G.C.clearAt - 0.1;
     g.hp = 3;
   });
-  assert.equal(storage.get('smoke-patrol-best-smog'), '100');
+  assert.equal(storage.get(BEST), '100');
   assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '神秘怪客造就無菸街道');
   assert.equal(t.score.textContent, '100%');
   assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄅ');

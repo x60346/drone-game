@@ -7,7 +7,7 @@
   // ---------- 計分：空氣汙染條（12-08 使用者選定；測試設定已刪除） ----------
   // 沒噴到、走出畫面的抽菸的人讓汙染上升；成績是空氣品質 ＝ 100 － 汙染（%）
   const SCORING = 'smog';
-  const BEST_KEY = 'smoke-patrol-best-smog';
+  const BEST_KEY = (window.GameCore || {}).C && window.GameCore.C.weapon === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog'; // 辣椒醬版的最高分另外存，不蓋掉水槍版的
   const result = (g) => G.percent(g) || 0;
   const fmt = (v) => v + '%';
 
@@ -193,7 +193,7 @@
       const cx = p.x + C.smokerW / 2;
       if (cx < 0 || cx > W) continue;
       const cy = p.y + p.h / 2;
-      const time = Math.hypot(cx - ox, cy - oy) / C.waterSpeed;
+      const time = G.launch(ox, oy, cx, cy).t;
       const tx = cx + (p.aimVx || 0) * time;
       let diff = Math.abs(Math.atan2(cy - oy, cx - ox) - want); // 玩家看著他現在的位置推方向
       if (diff > Math.PI) diff = 2 * Math.PI - diff;
@@ -430,9 +430,12 @@
   const LOOKS = ['office', 'worker', 'uncle', 'youth'];
   const BIRD_TYPES = G.BIRD_TYPES;
   const PAL = {
-    water: '#58c8f8', waterLight: '#e8fcff', waterDark: '#1e5aa8', smoke: '#f4f4f0', smokeEdge: '#7a7c88',
+    water: '#58c8f8', waterLight: '#e8fcff', waterDark: '#1e5aa8', sauce: '#ec4a1c', sauceLight: '#ffa050', sauceDark: '#7a1408', smoke: '#f4f4f0', smokeEdge: '#7a7c88',
     heart: '#f04858', heartEmpty: '#503040', text: '#ffffff', textShade: '#203048',
   };
+  // 12-09 辣椒醬版：噴出去的、濺開的、封面上的，全部換成橘紅色的辣椒醬
+  const CHILI = C.weapon === 'chili';
+  if (CHILI) Object.assign(PAL, { water: PAL.sauce, waterLight: PAL.sauceLight, waterDark: PAL.sauceDark });
 
   const rect = (x, y, w, h, c) => {
     ctx.fillStyle = c;
@@ -468,16 +471,39 @@
     });
   }
 
+  // 辣椒醬版：被噴到的抽菸的人辣到亂跑：忽前忽後（方向跟著換）、一跳一跳、臉紅、頭上冒火
+  function chiliRun(p) {
+    const t = p.hitT || 0;
+    return { dir: 1 + 1.15 * Math.sin(t * 7 + (p.runSeed || 0)) >= 0 ? 1 : -1, hop: Math.round(Math.abs(Math.sin(t * 16)) * 3) };
+  }
+  function drawHotHead(x, y, t) {
+    // 頭上一團小火（兩張輪流），旁邊噴出汗
+    const f = Math.floor(t * 10) % 2;
+    const rows = f ? ['..y..', '.yoy.', 'yorOy', '.rrr.'] : ['.y...', '..oy.', '.yroy', '.rrr.'];
+    const col = { y: '#ffe060', o: '#ff9a30', O: '#ffd040', r: '#e83018' };
+    rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(x + i, y + j, 1, 1, col[ch]); }));
+    const k = (t * 3) % 1;
+    rect(x - 2 - Math.round(k * 3), y + 4 - Math.round(k * 2), 1, 1, '#bfe8ff');
+    rect(x + 6 + Math.round(k * 3), y + 4 - Math.round(k * 2), 1, 1, '#bfe8ff');
+  }
+
   function drawSmoker(p) {
     const fleeing = p.state === 'fleeing';
     if (p.look === 4) return drawBiker(p, fleeing);
-    const pose = (p.move === 'stand' || p.waiting) && !fleeing ? 'stand' : Math.floor(p.age * (fleeing ? 8 : 4)) % 2 ? 'walkA' : 'walkB';
-    const flip = fleeing || p.walk > 0 || p.face > 0; // 預設面向左；往右走、面向右站、跑走時轉身
+    const run = CHILI && fleeing ? chiliRun(p) : null;
+    const pose = (p.move === 'stand' || p.waiting) && !fleeing ? 'stand' : Math.floor(p.age * (fleeing ? (run ? 12 : 8) : 4)) % 2 ? 'walkA' : 'walkB';
+    const flip = run ? run.dir > 0 : fleeing || p.walk > 0 || p.face > 0; // 預設面向左；往右走、面向右站、跑走時轉身
     const h = p.h || C.smokerH;
+    const hop = run ? run.hop : 0;
     if (!fleeing) shadow(p.x, p.y + h);
-    ctx.globalAlpha = fleeing ? 0.4 : 1; // T2、T3：打過的人半透明
-    S.drawSprite(ctx, S.person(LOOKS[p.look], pose, fleeing), p.x - 1, p.y + h - C.smokerH, { flip, outline: !fleeing }); // 跑走時手上沒有菸
+    ctx.globalAlpha = run ? 0.7 : fleeing ? 0.4 : 1; // T2、T3：打過的人半透明（辣椒醬版淡一點就好，看得到辣的樣子）
+    S.drawSprite(ctx, S.person(LOOKS[p.look], pose, fleeing), p.x - 1, p.y + h - C.smokerH - hop, { flip, outline: !fleeing }); // 跑走時手上沒有菸
+    if (run) {
+      ctx.globalAlpha = 0.55;
+      rect(p.x + 1, p.y + h - C.smokerH - hop + 3, 6, 3, '#ff3020'); // 辣到臉紅
+    }
     ctx.globalAlpha = 1;
+    if (run) return drawHotHead(p.x + 1, p.y + h - C.smokerH - hop - 6, p.hitT || 0);
     if (!fleeing && p.phone > 0) {
       // 上班族停下來滑手機：手機貼在臉前，螢幕亮亮的
       const fx = flip ? p.x + 6 : p.x;
@@ -534,6 +560,7 @@
     ctx.globalAlpha = fleeing ? 0.4 : 1;
     S.drawSprite(ctx, S.biker(fleeing), p.x, p.y + (Math.floor(p.age * 14) % 2 ? 0 : 1), { flip, outline: !fleeing });
     ctx.globalAlpha = 1;
+    if (fleeing && CHILI) return drawHotHead(p.x + 5, p.y - 6, p.hitT || 0);
     if (fleeing) return S.drawSprite(ctx, S.ANGRY, p.x + 6, p.y - 7);
     for (let i = 1; i <= 3; i++) rect(flip ? p.x - i * 4 : p.x + 16 + i * 4, p.y + 9 + (i % 2), 2, 1, 'rgba(255,255,255,0.6)'); // 速度線
     // 菸頭在嘴邊，煙往後飄
@@ -556,14 +583,37 @@
     }
   }
 
+  // 辣椒醬版：被噴錯的路人，頭上臉上一大片辣椒醬，露出一雙大眼睛一直眨（hx：頭的左邊，hy：頭頂）
+  const SAUCE_SPLAT = ['..DDDD..', '.DSLSSD.', 'DSSSSSLD', 'DSSSSSSD', 'DSSSSSSD', '.DSSmSD.', '..DS.D..'];
+  function drawSauced(hx, hy, t) {
+    const col = { D: PAL.sauceDark, S: PAL.sauce, L: PAL.sauceLight, m: '#401008' };
+    SAUCE_SPLAT.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(hx + i, hy - 1 + j, 1, 1, col[ch]); }));
+    // 眨眼：每 1.4 秒連眨兩下
+    const ph = t % 1.4;
+    const shut = (ph > 0.6 && ph < 0.7) || (ph > 0.8 && ph < 0.9);
+    for (const ex of [hx + 1, hx + 5]) {
+      if (shut) {
+        rect(ex, hy + 3, 2, 1, '#202030');
+      } else {
+        rect(ex, hy + 1, 2, 3, '#ffffff');
+        rect(ex + (ex === hx + 1 ? 1 : 0), hy + 2, 1, 2, '#202030');
+      }
+    }
+    // 一滴辣椒醬慢慢從下巴滴下去
+    const k = (t * 0.9) % 1;
+    rect(hx + 3, hy + 6 + Math.round(k * 8), 1, 2, PAL.sauce);
+  }
+
   function drawWalker(p, g) {
     const wet = p.state === 'wet';
+    const fade = wet && !CHILI ? 0.55 : 1; // 水槍版：噴錯的路人變淡；辣椒醬版：看得清楚他被噴成什麼樣
     if (p.kind === 'delivery') {
       // 外送機車：往右騎（從後面追上來）
       shadow(p.x + 3, p.y + p.h);
-      ctx.globalAlpha = wet ? 0.55 : 1;
+      ctx.globalAlpha = fade;
       S.drawSprite(ctx, S.delivery(p.look), p.x, p.y + (!wet && Math.floor(p.age * 12) % 2 ? 0 : 1), { flip: p.walk > 0, outline: !wet });
       ctx.globalAlpha = 1;
+      if (wet && CHILI) drawSauced(p.walk > 0 ? p.x + 7 : p.x + 1, p.y + 1, p.wetT);
       if (!wet) for (let i = 1; i <= 3; i++) rect(p.x - i * 4, p.y + 9 + (i % 2), 2, 1, 'rgba(255,255,255,0.6)'); // 速度線
       return;
     }
@@ -576,7 +626,7 @@
     if (p.kind === 'queue' && !wet && g.smokers.some((q) => q.state === 'smoking' && Math.abs(q.x - p.x) < 14)) pose = Math.floor(p.age * 6) % 2 ? 'fan' : 'stand';
     if (p.kind === 'chess') pose = !wet && Math.floor(p.age / 1.6) % 3 === 0 ? 'reach' : 'stand';
     shadow(p.x, p.y + h);
-    ctx.globalAlpha = wet ? 0.55 : 1;
+    ctx.globalAlpha = fade;
     S.drawSprite(ctx, S.passerby(p.kind, pose, p.look, legs), p.x - 1, p.y, { flip, outline: !wet });
     if (p.kind === 'dog') {
       // 狗走在前面，牽繩從手拉到狗的脖子
@@ -598,7 +648,8 @@
       const bx = flip ? p.x - 3 : p.x + 9;
       rect(bx, p.y + h - 2, 2, 1, 'rgba(255,255,255,0.7)');
     }
-    if (wet) {
+    if (wet && CHILI) drawSauced(p.x, p.y + 1, p.wetT);
+    else if (wet) {
       // 頭上一直滴水，腳下的水漥慢慢變大
       for (let i = 0; i < 3; i++) {
         const ph = (p.wetT * 1.6 + i / 3) % 1;
@@ -686,8 +737,55 @@
 
   // 水柱：每一發往回拖一條尾巴，長度剛好接到下一發，連起來就是一道水柱。
   // 判定還是只看最前端那一點（規則在 game-core.js）。三層顏色：深藍外框、水藍、白色亮線。
-  const STREAM = C.waterSpeed * C.fireInterval + 1;
+  const STREAM = (CHILI ? C.sauceSpeed : C.waterSpeed) * C.fireInterval + 1;
+  // 12-09 辣椒醬版：像擠醬料一樣一坨一坨噴出去：前面一團比較大、歪歪的，後面拖著越來越細的尾巴，
+  // 旁邊甩出幾滴小醬點；每坨大小、扭的方向都不太一樣（seed 第一次畫時隨機給，只影響畫面）
+  function drawSauceStream(waters) {
+    const blobs = [];
+    for (const w of waters) {
+      if (w.seed === undefined) w.seed = Math.random();
+      const sp = Math.hypot(w.vx, w.vy) || 1;
+      const ux = w.vx / sp;
+      const uy = w.vy / sp;
+      const dist = Math.hypot(w.x - w.ox, w.y - w.oy);
+      // 離無人機越遠越散：近的地方是一條粗細不一的醬（接到下一坨），遠的地方斷成一坨一坨
+      const far = Math.min(1, dist / 150);
+      const len = Math.min((sp * C.fireInterval + 1) * (1 - far * 0.45), dist); // 醬越掉越快，間距跟著變大，尾巴照現在的速度算才接得起來
+      const head = 3 + Math.floor(w.seed * 2); // 3 或 4 格
+      const pts = [];
+      for (let i = 0; i <= len; i++) {
+        const k = len ? i / len : 0;
+        const wob = Math.round(Math.sin(i * 0.8 + w.seed * 20) * 0.7); // 扭扭的
+        const lump = Math.sin(k * Math.PI * 2 + w.seed * 9) > 0.3 ? 1 : 0; // 一節粗一節細
+        pts.push([w.x - ux * i - uy * wob, w.y - uy * i + ux * wob, Math.max(far > 0.5 ? 1 : 2, Math.round(head * (1 - k * 0.6 * far)) - 1 + lump)]);
+      }
+      const drops = [];
+      if (dist > 10) {
+        for (let j = 0; j < 3; j++) {
+          const o = (w.seed * 7.3 + j * 0.37) % 1;
+          const back = len * (0.25 + 0.7 * o) + 2;
+          const side = (j % 2 ? 1 : -1) * (2 + Math.round(o * 3));
+          drops.push([w.x - ux * back - uy * side, w.y - uy * back + ux * side]);
+        }
+      }
+      blobs.push({ pts, drops, ux, uy });
+    }
+    // 三層：深紅外框、橘紅醬、前端一點亮光
+    for (const b of blobs) {
+      for (const [x, y, n] of b.pts) rect(Math.round(x - n / 2) - 1, Math.round(y - n / 2) - 1, n + 2, n + 2, PAL.sauceDark);
+      for (const [x, y] of b.drops) rect(Math.round(x) - 1, Math.round(y) - 1, 3, 3, PAL.sauceDark);
+    }
+    for (const b of blobs) {
+      for (const [x, y, n] of b.pts) rect(Math.round(x - n / 2), Math.round(y - n / 2), n, n, PAL.sauce);
+      for (const [x, y] of b.drops) rect(Math.round(x), Math.round(y), 1, 1, PAL.sauce);
+    }
+    for (const b of blobs) {
+      const [x, y] = b.pts[0];
+      rect(Math.round(x - b.uy), Math.round(y + b.ux) - 1, 1, 1, PAL.sauceLight);
+    }
+  }
   function drawWaterStream(waters) {
+    if (CHILI) return drawSauceStream(waters);
     for (const [size, color] of [[4, PAL.waterDark], [2, PAL.water], [1, PAL.waterLight]]) {
       for (const w of waters) {
         const sp = Math.hypot(w.vx, w.vy);
@@ -758,7 +856,7 @@
     for (let i = 0; i < 6; i++) {
       const k = (t * 1.6 + i / 6) % 1;
       const wx = Math.round(ox + (gx - ox) * k);
-      const wy = Math.round(oy + (gy - oy) * k);
+      const wy = Math.round(oy + (gy - oy) * (CHILI ? k * k : k)); // 辣椒醬：一開始慢、越掉越快
       rect(wx - 1, wy - 1, 3, 3, PAL.waterDark);
       rect(wx, wy, 1, 1, PAL.waterLight);
     }
@@ -949,7 +1047,7 @@
       ctx.fillRect(0, 0, W, H);
     }
     const bw = 60;
-    const bx = Math.round((W - bw) / 2) + 4; // 上方中間（右上角有音效按鈕）
+    const bx = Math.round((W - bw) / 2) + (CHILI ? 16 : 4); // 上方中間（右上角有音效按鈕）；辣椒醬版的瓶子和字比較長，往右讓一點
     const by = 5;
     // 12-09 試玩：笑臉、口罩臉太小看不出來 → 改成太陽（晴天）和冒煙的菸蒂（工廠也不對：街上沒有工廠）
     drawSun(bx - 13, by - 3); // 12-09 試玩：左右的圖要一樣大：太陽、菸蒂都是 11 格高
@@ -984,13 +1082,16 @@
   const WEAPONS = {
     // 12-09 試玩：圖和字都縮到和愛心差不多小（愛心 7×6）：槍 11×7（後面藍色水箱、往右的槍管、往後斜的握把）、字 7 格高（手畫的點陣字）
     water: { name: '水槍', icon: ['.kkk.......', 'kkbkkkkkkk.', 'kyyyyyyyykk', 'koooooookk.', 'kkookkkk...', 'kook.......', 'kkk........'] },
+    // 12-09 辣椒醬版：照使用者給的那罐畫，橫躺（瓶底在左、瓶蓋在右）：瘦長玻璃瓶看得到深紅色的醬、長瓶頸、紅瓶蓋，
+    // 標籤由瓶底往上：白邊、藍色帶、黃底紅辣椒、白邊；不放任何字
+    chili: { name: '辣椒醬', textX: 56, icon: ['.kkkkkkkkkkk....kk.', 'kSWBYYYYWSLSkkkkRRk', 'kSWBYrrYWSSSSSLSRrk', 'kSWBrrYYWSSSSSSSRRk', 'kSWBYYYYWSSSSSSSRrk', 'kSWBYYYYWSSSkkkkRRk', '.kkkkkkkkkkk....kk.'] },
   };
-  const WEAPON_COL = { k: '#202030', y: '#f8c060', o: '#e07828', b: '#58a8f0', w: '#d8f4ff' };
-  let weapon = 'water';
+  const WEAPON_COL = { k: '#202030', y: '#f8c060', o: '#e07828', b: '#58a8f0', w: '#d8f4ff', R: '#e83020', S: '#a01810', L: '#e86048', W: '#f4f4ec', B: '#2a78d8', Y: '#f8e040', r: '#e02818' };
+  let weapon = CHILI ? 'chili' : 'water';
   function drawWeapon() {
     const w = WEAPONS[weapon];
     w.icon.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(34 + i, 3 + j, 1, 1, WEAPON_COL[ch]); }));
-    tinyText(w.name, 47, 2, '#ffffff'); // 和愛心同一排（愛心 y 4～9，字 8 格高 y 2～9，底對齊愛心）
+    tinyText(w.name, w.textX || 47, 2, '#ffffff'); // 和愛心同一排（愛心 y 4～9，字 8 格高 y 2～9，底對齊愛心）
   }
   // 小點陣字（8 格高）：字型縮小會糊掉，常用的幾個字手畫
   const TINY = {
@@ -998,6 +1099,10 @@
     // 「倉」一定留下面的「口」（簡體的「仓」沒有口）；戶只留上框，戶的撇往左下接到口旁邊
     水: ['....#...', '....#..#', '###.#.#.', '..#.##..', '..#.#.#.', '.#..#..#', '#...#...', '...##...'],
     槍: ['.#....#..', '###..#.#.', '.#..#####', '.##..###.', '##...#...', '.#..#.###', '.#..#.#.#', '.#....###'], // 木＋倉（人、一、戶、撇、口）
+    // 辣椒醬版：辣＝辛＋束；椒＝木＋叔（尗、又）；醬＝將（爿、夕、寸）＋酉
+    辣: ['.#....#..', '###.#####', '#.#..###.', '###..#.#.', '.#...###.', '###...#..', '.#...###.', '.#..#.#.#'],
+    椒: ['.#...#....', '###..#####', '.#...#...#', '.##.###..#', '##...#.#.#', '.#..###.#.', '.#...#.#.#', '.#..##....'],
+    醬: ['.#.###.#.', '##.#.####', '.#..#..#.', '#.##..##.', '#########', '.#.#.#.#.', '.#.###.#.', '.#######.'],
   };
   function tinyText(str, x, y, color) {
     const px = [];
@@ -1564,12 +1669,17 @@
     const ox = d.x + C.droneW / 2;
     const oy = d.y + C.droneH - 2;
     const len = Math.hypot(tx - ox, ty - oy);
-    for (let k = 10; k < len; k += STREAM) s.waters.push({ x: ox + ((tx - ox) * k) / len, y: oy + ((ty - oy) * k) / len, vx: ((tx - ox) / len) * C.waterSpeed, vy: ((ty - oy) / len) * C.waterSpeed, ox, oy });
+    const v = G.launch(ox, oy, tx, ty);
+    const n = Math.max(1, Math.round(len / STREAM));
+    for (let i = 1; i <= n; i++) {
+      const t = (v.t * i) / (n + 1); // 沿著真的路線（辣椒醬會往下掉）擺一排
+      s.waters.push({ x: ox + v.vx * t, y: oy + v.vy * t + 0.5 * v.g * t * t, vx: v.vx, vy: v.vy + v.g * t, g: v.g, ox, oy });
+    }
   }
   const TUTORIAL = [
     {
       title: '操作方式',
-      text: () => (isTouch() ? ['左手：左半邊按住拖，無人機往那邊飛', '右手：右半邊按住往一個方向推，就往那邊噴水'] : ['WASD：移動', '滑鼠瞄準，按左鍵噴水（按住連射）']),
+      text: () => (isTouch() ? ['左手：左半邊按住拖，無人機往那邊飛', '右手：右半邊按住往一個方向推，就往那邊' + (CHILI ? '噴辣椒醬' : '噴水')] : ['WASD：移動', '滑鼠瞄準，按左鍵' + (CHILI ? '噴辣椒醬' : '噴水') + '（按住連射）']),
       draw() {
         const s = photoScene({ time: 5, scrollX: 400 }, { mode: 'play' });
         s.drone = { x: 70, y: 50, vy: 0 };
@@ -1585,7 +1695,7 @@
           ring(206, 124, 18, 'rgba(160,220,255,0.9)');
           ctx.fillStyle = 'rgba(160,220,255,0.95)';
           ctx.fillRect(210, 128, 8, 8);
-          tag('噴水', 192, 90);
+          tag(CHILI ? '噴辣椒醬' : '噴水', CHILI ? 184 : 192, 90);
         } else {
           // 大一點的 WASD 鍵帽
           for (const [k, x, y] of [['W', 26, 96], ['A', 8, 114], ['S', 26, 114], ['D', 44, 114]]) {

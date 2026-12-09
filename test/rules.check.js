@@ -45,8 +45,10 @@ test('C2 不能飛出畫面，最低到行人頭頂上方，碰到不扣血', ()
   assert.equal(s.hp, C.hp);
 });
 
-test('C4 水彈直線飛向準心', () => {
+test('C4 水槍：水彈直線飛向準心', () => {
   const s = quiet();
+  const keep = C.weapon;
+  C.weapon = 'water'; // 辣椒醬版也留著水槍的規則
   s.drone = { x: 50, y: 30, vy: 0 };
   const ox = 50 + C.droneW / 2;
   const oy = 30 + C.droneH - 2;
@@ -57,6 +59,32 @@ test('C4 水彈直線飛向準心', () => {
   assert.equal(w.vy, vy0, '速度不能變（沒有重力）');
   assert.ok(Math.abs(w.vx / w.vy - 60 / 80) < 1e-9, '方向要對準準心');
   assert.ok(Math.abs(Math.hypot(w.vx, w.vy) - C.waterSpeed) < 1e-9);
+  C.weapon = keep;
+});
+
+test('12-09 辣椒醬版：辣椒醬會往下掉（不是直線），但會掉在準心上', () => {
+  assert.equal(C.weapon, 'chili');
+  for (const [ax, ay] of [[60, 80], [150, 100], [-120, 90], [180, 20], [30, 110]]) {
+    const s = quiet();
+    s.drone = { x: 30, y: 20, vy: 0 };
+    if (ax < 0) s.drone.x = 200;
+    const ox = s.drone.x + C.droneW / 2;
+    const oy = s.drone.y + C.droneH - 2;
+    G.step(s, { ...idle(), fire: true, aimX: ox + ax, aimY: oy + ay });
+    const w = s.waters[0];
+    const vy0 = w.vy;
+    let near = Infinity;
+    for (let i = 0; i < 120 && !w.dead; i++) {
+      const [px, py] = [w.x, w.y];
+      G.step(s, idle());
+      // 這一步走過的線段，離準心最近多少
+      const dx = w.x - px, dy = w.y - py, L = dx * dx + dy * dy || 1;
+      const k = Math.max(0, Math.min(1, ((ox + ax - px) * dx + (oy + ay - py) * dy) / L));
+      near = Math.min(near, Math.hypot(px + dx * k - ox - ax, py + dy * k - oy - ay));
+    }
+    assert.ok(w.vy > vy0 + 10, '會往下掉（越來越往下）');
+    assert.ok(near < 2, `經過準心 (${ax}, ${ay})：差 ${near.toFixed(2)}`);
+  }
 });
 
 test('C5 按住左鍵連續噴出，每秒 12 發（看起來像水柱）', () => {
@@ -906,7 +934,8 @@ test('T3 按住連射：剛被打中的人擋水半秒，之後水才穿過去�
   const { firstHitAt, behindAt } = shieldCase('smoker');
   assert.ok(firstHitAt !== null && behindAt !== null, '兩個都要打到');
   assert.ok(behindAt - firstHitAt >= C.shield, '後面的人至少隔半秒：' + (behindAt - firstHitAt).toFixed(2));
-  assert.ok(behindAt - firstHitAt < C.shield + 0.2, '過了半秒就打得到：' + (behindAt - firstHitAt).toFixed(2));
+  // 辣椒醬版：跑走的人辣到亂跑、會往回跑，水追上他的時間不一定，所以多留 0.1 秒
+  assert.ok(behindAt - firstHitAt < C.shield + 0.3, '過了半秒就打得到：' + (behindAt - firstHitAt).toFixed(2));
 });
 
 test('P1 按住連射：噴錯的路人也擋水半秒，不會馬上連帶噴到後面的人', () => {
@@ -1338,7 +1367,7 @@ test('A1 連續噴中：第 n 個 ×n，最多 ×5；記下最高連擊', () => 
   const gains = [];
   for (let i = 0; i < 6; i++) {
     const before = s.score;
-    hitOne(s, 40 + i * 30);
+    hitOne(s, 20 + i * 40); // 辣椒醬版：跑走的人會忽前忽後，間隔拉開，不會擋到下一個
     gains.push(s.score - before);
   }
   assert.deepEqual(gains, [100, 200, 300, 400, 500, 500]);

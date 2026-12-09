@@ -25,6 +25,10 @@
     waterSpeed: 260,
     fireInterval: 1 / 12, // C5：每秒 12 發，前後接起來看起來像一道水柱
     waterSize: 3,
+    // 12-09 辣椒醬版（try/chili）：噴出去的是辣椒醬，會往下掉（拋物線）。'water' 就是原本的水槍
+    weapon: 'chili',
+    sauceSpeed: 210, // 辣椒醬射出去的速度（像素／秒）
+    sauceGravity: 260, // 往下掉的加速度（像素／秒²）
     hp: 3, // H1
     invincible: 1.5, // O2
     smokerW: 8,
@@ -595,20 +599,33 @@
     const d = s.drone;
     const ox = d.x + C.droneW / 2;
     const oy = d.y + C.droneH - 2;
-    let dx = input.aimX - ox;
-    let dy = input.aimY - oy;
-    const len = Math.hypot(dx, dy);
-    if (len < 1e-6) {
-      // 準心剛好在槍口上才用預設方向（往右）；差半個像素也照準心的方向
-      dx = 1;
-      dy = 0;
-    } else {
-      dx /= len;
-      dy /= len;
-    }
-    // 直線，不受重力影響（C4）。
-    s.waters.push({ x: ox, y: oy, vx: dx * C.waterSpeed, vy: dy * C.waterSpeed, ox, oy }); // ox、oy：發射點，畫水柱用
+    // 水槍：直線（C4）。辣椒醬：會往下掉，射出去的角度自動算好，讓它剛好掉在準心上
+    const v = launch(ox, oy, input.aimX, input.aimY);
+    s.waters.push({ x: ox, y: oy, vx: v.vx, vy: v.vy, g: v.g, ox, oy }); // ox、oy：發射點，畫水柱用
     s.cooldown = C.fireInterval;
+  }
+
+  // 從 (ox, oy) 射向 (tx, ty)：回傳速度 vx、vy、重力 g、大約幾秒到 t。
+  // 辣椒醬會往下掉：用拋物線公式算出比較平的那個角度，剛好經過準心；太遠搆不到就直接朝準心的方向射
+  function launch(ox, oy, tx, ty) {
+    const sauce = C.weapon === 'chili';
+    const v = sauce ? C.sauceSpeed : C.waterSpeed;
+    const g = sauce ? C.sauceGravity : 0;
+    const dx = tx - ox;
+    const dy = ty - oy;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-6) return { vx: v, vy: 0, g, t: 0 }; // 準心剛好在槍口上才用預設方向（往右）；差半個像素也照準心的方向
+    if (g > 0 && Math.abs(dx) > 1) {
+      const x = Math.abs(dx);
+      const up = -dy; // 公式用「往上是正」
+      const disc = v ** 4 - g * (g * x * x + 2 * up * v * v);
+      if (disc >= 0) {
+        const th = Math.atan((v * v - Math.sqrt(disc)) / (g * x));
+        const vx = Math.sign(dx) * v * Math.cos(th);
+        return { vx, vy: -v * Math.sin(th), g, t: x / Math.abs(vx) };
+      }
+    }
+    return { vx: (dx / len) * v, vy: (dy / len) * v, g, t: len / v };
   }
 
   // 一個點從 (px, py) 移動 (dx, dy)，什麼時候（0～1）第一次碰到方塊 r（往外擴大 half）？碰不到回傳 null。
@@ -641,8 +658,10 @@
     const half = C.waterSize / 2;
     const x0 = w.x;
     const y0 = w.y;
+    const g = w.g || 0; // 辣椒醬會往下掉
     const sx = w.vx * DT;
-    const sy = w.vy * DT;
+    const sy = w.vy * DT + 0.5 * g * DT * DT;
+    w.vy += g * DT;
     let best = { t: Infinity };
     const consider = (t, kind, target) => {
       if (t !== null && t < best.t) best = { t, kind, target };
@@ -692,6 +711,7 @@
       } else {
         const p = best.target;
         p.state = 'fleeing';
+        p.runSeed = (p.x * 0.37) % 6.28; // 辣椒醬版：每個人亂跑的節奏不一樣
         p.hitT = 0;
         // A1：連擊倍率：連續噴中第 n 個是 ×n（最多 ×5）
         s.combo.count += 1;
@@ -762,7 +782,9 @@
       }
       if (p.weaveT === undefined) p.weaveT = p.age;
       if (p.state !== 'smoking') {
-        p.x += C.fleeSpeed * DT;
+        // 辣椒醬版：辣到亂跑，忽前忽後，但整體還是往右跑掉（平均和水槍版一樣快，一下子會往回跑）
+        const t = p.hitT || 0;
+        p.x += (C.weapon === 'chili' ? C.fleeSpeed * (1 + 1.15 * Math.sin(t * 7 + (p.runSeed || 0))) : C.fleeSpeed) * DT;
         if (p.hitT !== undefined) p.hitT += DT;
         continue;
       }
@@ -985,7 +1007,7 @@
 
   const api = {
     W, H, GROUND_Y, LANES, WALK_TOP, SKY_BOTTOM, DT, C, BIRD_TYPES, phaseAt, phaseMix, OBSTACLE_TYPES, COO_TEXT, SIGN_TEXTS, SIGN_W,
-    createGame, step, comboMul, percent, endSmog, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
+    createGame, step, launch, comboMul, percent, endSmog, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GameCore = api;
