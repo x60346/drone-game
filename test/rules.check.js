@@ -586,7 +586,7 @@ test('T1 行人分成三排，也有人走 S 型在排之間移動', () => {
   assert.ok(weaveMin <= LANES[0] + 1 && weaveMax >= LANES[2] - 1, `S 型走的範圍 ${weaveMin}～${weaveMax}`);
 });
 
-test('T1 五種外型都會出現（12-08 加 8+9 飆車族）', () => {
+test('T1 四種外型都會出現（12-08 加 8+9 飆車族；12-09 工地師傅拿掉）', () => {
   const looks = new Set();
   for (const seed of [12, 13, 14]) {
   const s = G.createGame(seed);
@@ -596,7 +596,7 @@ test('T1 五種外型都會出現（12-08 加 8+9 飆車族）', () => {
     for (const p of s.smokers) looks.add(p.look);
   }
   }
-  assert.deepEqual([...looks].sort(), [0, 1, 2, 3, 4]);
+  assert.deepEqual([...looks].sort(), [0, 2, 3, 4]);
 });
 
 test('O1 麻雀三隻一群、飛得快；斑鳩一隻、飛得慢', () => {
@@ -782,18 +782,16 @@ test('P3 上班族走一走會停下來看手機', () => {
   assert.ok(stopped * DT >= C.phone.stop - 0.3 || stopped > 30, '要停下來一陣子：' + stopped);
 });
 
-test('P3 工地師傅蹲著抽，比較矮', () => {
-  const s = G.createGame(21);
-  s.hp = 1e9;
-  let worker = null;
-  for (let i = 0; i < Math.round(120 / DT) && !worker; i++) {
-    G.step(s, idle());
-    worker = s.smokers.find((p) => p.look === 1);
+test('12-09 工地師傅拿掉：白天、黃昏、夜晚、下棋和火鍋旁邊都不會出現', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    for (let i = 0; i < Math.round(C.clearAt / DT) - 10; i++) {
+      G.step(s, idle());
+      s.inv = 1e9;
+      assert.ok(!s.smokers.some((p) => p.look === 1), '第 ' + seed + ' 局 ' + s.time.toFixed(1) + ' 秒出現工地師傅');
+    }
   }
-  assert.ok(worker);
-  assert.equal(worker.h, C.squatH);
-  assert.ok(C.squatH < C.smokerH);
-  assert.equal(worker.move, 'stand');
 });
 
 test('P3 學生經過抽菸的人旁邊會加快腳步，離開後恢復', () => {
@@ -854,12 +852,12 @@ test('P4 場景：樹下下象棋、放學、公車站排隊（只有一個抽�
           const players = s.walkers.filter((p) => p.kind === 'chess' && Math.abs(p.x - o.x) < 15);
           assert.equal(players.length, 2, '兩個阿公');
           assert.ok(players.every((p) => p.x >= W), '人不會一出來就在畫面裡');
-          assert.ok(s.smokers.some((p) => p.look === 1 && Math.abs(p.x - o.x - (o.type === 'hotpot' ? (left ? -16 : 20) : 0)) < 6), '旁邊有蹲著抽菸的人在看');
+          assert.ok(s.smokers.some((p) => p.group && Math.abs(p.x - o.x - (o.type === 'hotpot' ? (left ? -16 : 20) : 0)) < 6), '旁邊有抽菸的人在看');
           seen.chess = true;
         }
         if (o.type === 'bus' || o.type === 'stall') {
           const end = o.x + (o.type === 'stall' ? 42 : 12) + 33; // 鹹酥雞攤比站牌寬
-          const queue = s.walkers.filter((p) => p.kind === 'queue' && p.x > o.x && p.x < end);
+          const queue = s.walkers.filter((p) => p.kind === 'queue' && p.group && p.x > o.x && p.x < end);
           const smokers = s.smokers.filter((p) => p.x > o.x && p.x < end && p.lane === 1);
           assert.equal(queue.length + smokers.length, 3, '排三個人');
           assert.equal(smokers.length, 1, '其中一個在抽菸');
@@ -994,31 +992,15 @@ test('N3、N4 每個時段出現的人和鳥不一樣', () => {
   const has = (ph, list) => list.forEach((k) => assert.ok(a[ph].has(k), `${ph} 要有 ${k}`));
   const not = (ph, list) => list.forEach((k) => assert.ok(!a[ph].has(k), `${ph} 不會有 ${k}`));
   // 12-08：白天只有一個一個的人（沒有排隊、下棋）；黃昏沒有蝙蝠
-  has('day', ['office', 'worker', 'uncle', 'dog', 'student', 'sparrow', 'dove']);
-  not('day', ['youth', 'jogger', 'nheron', 'queue', 'chess', 'bus', 'stall', 'hotpot']);
+  has('day', ['office', 'uncle', 'dog', 'student', 'sparrow', 'dove']);
+  not('day', ['worker', 'youth', 'jogger', 'nheron', 'queue', 'chess', 'bus', 'stall', 'hotpot']);
   has('dusk', ['office', 'uncle', 'student', 'dog', 'queue', 'chess', 'sparrow', 'dove']);
+  not('dusk', ['worker']);
   has('night', ['youth', 'office', 'uncle', 'jogger', 'dog', 'queue', 'chess', 'stall', 'hotpot', 'nheron', 'delivery', 'biker']);
   not('day', ['biker']);
-  not('night', ['student', 'sparrow', 'dove', 'bus']); // 12-08：夜晚排鹹酥雞、圍爐吃火鍋；蝙蝠都拿掉，換成夜鷺
+  not('night', ['student', 'sparrow', 'dove', 'bus', 'worker']); // 12-08：夜晚排鹹酥雞、圍爐吃火鍋；蝙蝠都拿掉，換成夜鷺
   has('day', ['delivery']);
   for (const ph of ['day', 'dusk', 'night']) assert.ok(!a[ph].has('bat'), `${ph} 沒有蝙蝠`);
-});
-
-test('N3 夜晚的工地師傅只在下棋那裡，不會自己一個人出現', () => {
-  for (let seed = 1; seed <= 8; seed++) {
-    const s = G.createGame(seed);
-    s.hp = 1e9;
-    s.time = C.phase.night;
-    const seen = new Set();
-    for (let i = 0; i < Math.round(30 / DT); i++) {
-      G.step(s, idle());
-      for (const p of s.smokers) {
-        if (seen.has(p)) continue;
-        seen.add(p);
-        if (p.look === 1) assert.ok(s.props.some((o) => o.type === 'hotpot' && Math.abs(o.x + 20 - p.x) < 6), '工地師傅在火鍋旁邊');
-      }
-    }
-  }
 });
 
 test('12-09 夜晚的新東西黃昏先零散出現：每種都有，但都比黃昏原本的少；火鍋、鹹酥雞攤抽菸的人仍在好噴的位置', () => {
@@ -1037,7 +1019,10 @@ test('12-09 夜晚的新東西黃昏先零散出現：每種都有，但都比�
           if (seen.has(p)) continue;
           seen.add(p);
           if (p.group) continue;
-          if (p.move === 'ride') n.biker++;
+          if (p.move === 'ride') {
+            n.biker++;
+            assert.ok(p.x > W - 6 && p.walk < 0, '飆車族從右邊外面出現、往左騎（12-09）：x=' + p.x);
+          }
           else if (p.look === 3 && p.face === 1) n.pair++; // 兩個一起的：左邊那個面向右（對著同伴）
           else if (p.look === 3 && p.move === 'weave') n.youth++; // 自己一個人走 S 型的（兩個一起的右邊那個不算）
           else if (p.look === 3) continue;
@@ -1161,15 +1146,15 @@ test('12-09 夜鷺看得到：最快捲動時，站著被喊至少 1 秒、在�
   assert.equal(o.state, 'stand', '0.6 秒後已經在畫面外，不喊');
 });
 
-test('8+9 飆車族（夜晚）騎機車從後面衝上來、邊騎邊抽菸，可以噴；不停紅燈', () => {
+test('8+9 飆車族（夜晚）騎機車從前面（右邊）迎面衝過來、邊騎邊抽菸，可以噴；不停紅燈（12-09）', () => {
   const s = quiet();
   s.time = 200;
-  s.smokers.push({ kind: 'smoker', x: 40, y: LANES[2] - 14, h: 14, w: 16, lane: 2, move: 'ride', look: 4, walk: 1, face: 0, state: 'smoking', age: 0, seen: true });
+  s.smokers.push({ kind: 'smoker', x: 200, y: LANES[2] - 14, h: 14, w: 16, lane: 2, move: 'ride', look: 4, walk: -1, face: 0, state: 'smoking', age: 0, seen: true });
   const b = s.smokers[0];
   const x = b.x;
   G.step(s, idle());
-  assert.ok(b.x > x, '往右衝：' + (b.x - x));
-  assert.ok(C.bikerSpeed > C.baseScroll * C.maxSpeedMul && C.bikerSpeed < C.deliverySpeed);
+  assert.ok(x - b.x > C.bikerSpeed * DT * 0.9 + C.baseScroll * DT, '往左衝，比路邊的東西快：' + (x - b.x));
+  assert.ok(C.bikerSpeed > C.walkSpeed && C.bikerSpeed < C.jogSpeed, '比走路快、比夜跑慢，還噴得到');
 });
 
 test('外送機車從後面（左邊）騎上來，比捲動最快時還快；被噴到算誤傷', () => {
@@ -1423,14 +1408,14 @@ test('汙染條 smog（12-08 第二版）：只有沒噴到、走出畫面的人
   t.smokers.push({ x: W + 10, y: 130, state: 'smoking', age: 0, move: 'walk', look: 0, walk: 1 });
   run(t, idle(), 1);
   assert.equal(t.smog, 0, '沒進過畫面的不算');
-  // 從左邊後面衝上來的飆車族：進畫面前不算，從右邊騎出去才算
+  // 從右邊迎面衝過來的飆車族（12-09）：進畫面前不算，從左邊騎出去才算
   const b = quiet();
   b.scoring = 'smog';
-  b.smokers.push({ kind: 'smoker', x: -18, y: LANES[2] - 14, h: 14, w: 16, lane: 2, move: 'ride', look: 4, walk: 1, face: 0, state: 'smoking', age: 0 });
+  b.smokers.push({ kind: 'smoker', x: W + 4, y: LANES[2] - 14, h: 14, w: 16, lane: 2, move: 'ride', look: 4, walk: -1, face: 0, state: 'smoking', age: 0 });
   G.step(b, idle());
-  assert.equal(b.smog, 0, '還在左邊外面');
+  assert.equal(b.smog, 0, '還在右邊外面');
   run(b, idle(), 3);
-  assert.ok(Math.abs(b.smog - C.smog.miss) < 1e-9, '騎出右邊：' + b.smog);
+  assert.ok(Math.abs(b.smog - C.smog.miss) < 1e-9, '騎出左邊：' + b.smog);
   s.smog = 37.4;
   assert.equal(G.percent(s), 62, '空氣品質 ＝ 100 － 汙染（無條件捨去）');
 });
@@ -1492,4 +1477,28 @@ test('固定關卡：同一個 seed，不管有沒有噴人，出現的人和障
   assert.ok(b.hit > 0, '真的有噴中人');
   assert.equal(a.n, b.n, '出現的抽菸的人一樣多');
   assert.equal(a.obstacles, b.obstacles, '障礙物一樣');
+});
+
+test('12-09 樹下、紅綠燈下不會兩邊同時有抽菸的人（玩家要噴一個、躲過、再噴另一個來不及）', () => {
+  const near = C.poleGap - 20; // 走路會慢慢偏一點，留 20 的餘裕
+  let poles = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    for (let i = 0; i < Math.round((C.clearAt - 1) / DT); i++) {
+      G.step(s, idle());
+      s.inv = 1e9;
+      for (const o of s.obstacles) {
+        if (o.type !== 'tree' && o.type !== 'light') continue;
+        const px = o.x + 2;
+        if (px < 0 || px > W) continue;
+        poles++;
+        const on = s.smokers.filter((p) => p.state === 'smoking' && p.x > -8 && p.x < W);
+        const left = on.find((p) => p.x + (p.w || 8) <= px && px - (p.x + (p.w || 8)) < near);
+        const right = on.find((p) => p.x >= px && p.x - px < near);
+        assert.ok(!(left && right), `第 ${seed} 局 ${s.time.toFixed(1)} 秒：${o.type === 'tree' ? '樹' : '紅綠燈'}兩邊都有抽菸的人（${left && left.x.toFixed(0)}、${right && right.x.toFixed(0)}，桿子 ${px.toFixed(0)}）`);
+      }
+    }
+  }
+  assert.ok(poles > 1000, '真的有檢查到樹和紅綠燈');
 });

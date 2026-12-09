@@ -503,12 +503,12 @@ test('ㄅ級分：空氣品質 90% 以上是 ㄅ級分、登號外；89% 是 ㄆ
   assert.equal((t.others['[data-page]'] || {}).textContent, 'A1 頭版');
 });
 
-test('12-09 通關的報紙標題看級分：ㄅ造就無菸街道、ㄆ夜巡街頭、ㄇ以下路過？', async () => {
+test('12-09 通關的報紙標題看級分：ㄅ造就無菸街道、ㄆ夜巡街頭、ㄇ出沒街頭、ㄈ以下路過？', async () => {
   const t = await started();
   const g = t.api.game;
   const head = () => t.others['[data-headline]'].textContent.replace(/\n/g, '');
   const sub = () => (t.others['[data-sub]'] || {}).textContent;
-  for (const [smog, want] of [[10, '神秘怪客造就無菸街道'], [11, '神秘無人機夜巡街頭'], [30, '神秘無人機夜巡街頭'], [31, '神秘無人機路過？'], [95, '神秘無人機路過？']]) {
+  for (const [smog, want] of [[10, '神秘怪客造就無菸街道'], [11, '神秘無人機夜巡街頭'], [30, '神秘無人機夜巡街頭'], [31, '神秘無人機出沒街頭'], [60, '神秘無人機出沒街頭'], [61, '神秘無人機路過？'], [95, '神秘無人機路過？']]) {
     g.smog = smog;
     t.api.paper({ kind: 'clear' });
     assert.equal(head(), want, `空氣品質 ${100 - smog}%`);
