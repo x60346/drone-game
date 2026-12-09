@@ -749,14 +749,38 @@
     }
   }
 
+  // 封面的無人機：在畫面右邊中間上下飄，水滴一顆一顆往左下噴到人行道，落地濺起水花
+  function drawCoverDrone(t) {
+    const x = 178;
+    const y = Math.round(78 + Math.sin(t * 2.2) * 3);
+    const ox = x + C.droneW / 2;
+    const oy = y + C.droneH - 2;
+    const gx = ox - 34;
+    const gy = G.LANES[1];
+    for (let i = 0; i < 6; i++) {
+      const k = (t * 1.6 + i / 6) % 1;
+      const wx = Math.round(ox + (gx - ox) * k);
+      const wy = Math.round(oy + (gy - oy) * k);
+      rect(wx - 1, wy - 1, 3, 3, PAL.waterDark);
+      rect(wx, wy, 1, 1, PAL.waterLight);
+    }
+    const sp = Math.floor(t * 8) % 2 ? 2 : 3;
+    for (const [dx, dy] of [[-sp, -1], [sp, -1], [0, -sp]]) {
+      rect(gx + dx - 1, gy + dy - 1, 3, 3, PAL.waterDark);
+      rect(gx + dx, gy + dy, 1, 1, PAL.waterLight);
+    }
+    S.drawSprite(ctx, S.DRONE[Math.floor(t * 20) % 2], x, y, { outline: true });
+  }
   const NIGHT_RIM = '#cfc6b0';
   function draw() {
     ctx.imageSmoothingEnabled = false;
     S.setOutline(null);
     if (mode === 'title') {
-      T = S.THEMES.day;
+      // 封面（12-09）：黃昏的街景慢慢捲，無人機在右邊上下飄、往下噴水
+      T = S.THEMES.dusk;
       S.setAmbient(1);
       S.drawStreet(ctx, demoScroll, T);
+      drawCoverDrone(performance.now() / 1000);
       stage.classList.remove('aiming');
       canvas.style.transform = '';
       return;
@@ -887,12 +911,37 @@
     canvas.style.transform = s ? `translate(${sx * scale}px, ${sy * scale}px)` : '';
   }
   // 汙染條：整個畫面蒙上一層灰黃的霧，上方中間一條汙染程度
-  // 左邊笑臉（空氣好）、右邊戴口罩咳嗽的臉（空氣壞）（12-08：原本只有一朵煙，看不出是汙染條）
-  // k 外框、f 臉、e 眼睛嘴巴、m 口罩
-  const AIR_GOOD = ['.kkkkk.', 'kfffffk', 'kfefefk', 'kfffffk', 'kefffek', 'kfeeefk', '.kkkkk.'];
-  const AIR_BAD = ['.kkkkk.', 'kfffffk', 'kefffek', 'kfefefk', 'kmmmmmk', 'kmmmmmk', '.kkkkk.'];
-  function drawFace(rows, x, y, face, mask) {
-    const col = { k: '#202030', f: face, e: '#202030', m: mask };
+  // 左邊太陽（空氣好）、右邊冒煙的菸蒂（空氣壞）（12-08：原本只有一朵煙；12-09：笑臉、口罩臉也看不出來）
+  // 太陽：11×11，圓圓的橘黃色臉加 8 道光芒
+  function drawSun(x, y) {
+    for (let j = 0; j < 11; j++) {
+      for (let i = 0; i < 11; i++) {
+        const dx = i - 5;
+        const dy = j - 5;
+        const d = Math.hypot(dx, dy);
+        const ray = (dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy)) && d >= 4 && d <= 5.7; // 每道光芒 2 格（斜的也有）
+        if (d <= 2.9) rect(x + i, y + j, 1, 1, d <= 1.5 && dx <= 0 && dy <= 0 ? '#fff4b0' : '#f8c830');
+        else if (d <= 3.9) rect(x + i, y + j, 1, 1, '#202030');
+        else if (ray) rect(x + i, y + j, 1, 1, '#f8d848');
+      }
+    }
+  }
+  // 冒煙的菸蒂（12-09 試玩：街上沒有工廠，改成菸蒂）：橘色濾嘴＋一小段白色菸紙＋紅色菸頭，上面飄一縷彎彎的灰煙。11 格高
+  function drawButt(x, y) {
+    const rows = [
+      '.........s..',
+      '........s.s.',
+      '.........s..',
+      '........s...',
+      '.......s.s..',
+      '........s...',
+      '.......s....',
+      '.kkkkkkkkkk.',
+      '.kfFfFwwwrk.',
+      '.kFfFfwwwok.',
+      '.kkkkkkkkkk.',
+    ];
+    const col = { k: '#202030', s: '#7c7c86', f: '#e0a050', F: '#b87030', w: '#f4f0e4', r: '#f04828', o: '#f8a030' };
     rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(x + i, y + j, 1, 1, col[ch]); }));
   }
   function drawSmog(g) {
@@ -904,8 +953,9 @@
     const bw = 60;
     const bx = Math.round((W - bw) / 2) + 4; // 上方中間（右上角有音效按鈕）
     const by = 5;
-    drawFace(AIR_GOOD, bx - 10, by - 2, '#f8d040'); // 黃色笑臉（綠色看起來像外星人）
-    drawFace(AIR_BAD, bx + bw + 3, by - 2, '#a09890', '#f0f0f0'); // 灰色的臉戴白口罩
+    // 12-09 試玩：笑臉、口罩臉太小看不出來 → 改成太陽（晴天）和冒煙的菸蒂（工廠也不對：街上沒有工廠）
+    drawSun(bx - 13, by - 3); // 12-09 試玩：左右的圖要一樣大：太陽、菸蒂都是 11 格高
+    drawButt(bx + bw + 3, by - 3);
     rect(bx - 1, by - 1, bw + 2, 6, '#202030');
     rect(bx, by, bw, 4, '#5a8a5a'); // 空的部分：乾淨的綠
     const fill = Math.round(bw * k);
@@ -934,14 +984,42 @@
   // 現在的武器（12-09 使用者要的）：血量右邊，圖示＋名字。目前只有水槍，之後加武器就加在 WEAPONS
   // k 外框、y 槍身亮面、o 槍身、b 水箱、w 水箱反光
   const WEAPONS = {
-    water: { name: '水槍', icon: ['...kkkkk....', '...kbwbk....', 'kkkkbbbkkkk.', 'kyyyyyyyyyok', 'koooooooookk', 'kkooookkkk..', '.kook.k.....', '.kook.......', '.kkkk.......'] },
+    water: { name: '水槍', icon: ['....kkkkkk.....', '....kbbbwk.....', '....kbbbbk.....', 'kkkkkkkkkkkkkk.', 'kyyyyyyyyyyyyyk', 'koooooooooooook', 'kkkoooookkkkkk.', '..kooookk......', '..kooook.k.....', '..kooookkk.....', '..kkkkkk.......'] }, // 12-09 試玩：圖和字一樣大（都是 11 格高）
   };
   const WEAPON_COL = { k: '#202030', y: '#f8c060', o: '#e07828', b: '#58a8f0', w: '#d8f4ff' };
   let weapon = 'water';
   function drawWeapon() {
     const w = WEAPONS[weapon];
-    w.icon.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(36 + i, 3 + j, 1, 1, WEAPON_COL[ch]); }));
-    label(w.name, 51, 1, '#ffffff', 11);
+    w.icon.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(34 + i, 2 + j, 1, 1, WEAPON_COL[ch]); }));
+    pixelText(w.name, 51, 2, '#ffffff'); // 12-09 試玩：字撞到上方、糊糊的 → 改成一格一格的點陣字，字的頂端對齊 y
+  }
+  // 清楚的點陣字：先用 12px 點陣字型畫在小畫布上，只留「有墨」的格子，再一格一格畫（外面描一圈深色）。
+  // 一般的 fillText 會有半透明的邊，放大後糊糊的。字型還沒載入時先不畫。
+  const pixelCache = {};
+  function pixelGlyphs(str) {
+    if (pixelCache[str]) return pixelCache[str];
+    if (!document.createElement || !document.fonts || !document.fonts.check('12px GamePixelTC')) return null;
+    const c = document.createElement('canvas');
+    c.width = str.length * 14 + 4;
+    c.height = 18;
+    const x = c.getContext('2d');
+    x.font = '12px GamePixelTC';
+    x.textBaseline = 'top';
+    x.fillStyle = '#000';
+    x.fillText(str, 2, 2);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    const px = [];
+    for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) if (d[(j * c.width + i) * 4 + 3] > 110) px.push([i, j]);
+    const top = Math.min(...px.map((p) => p[1]));
+    const left = Math.min(...px.map((p) => p[0]));
+    pixelCache[str] = px.map(([i, j]) => [i - left, j - top]);
+    return pixelCache[str];
+  }
+  function pixelText(str, x, y, color) {
+    const px = pixelGlyphs(str);
+    if (!px) return;
+    for (const [i, j] of px) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) rect(x + i + dx, y + j + dy, 1, 1, '#203048');
+    for (const [i, j] of px) rect(x + i, y + j, 1, 1, color);
   }
   // 墜落：無人機壞掉、邊轉邊掉，拖著黑煙
   function drawFallingDrone(g) {
@@ -1030,7 +1108,12 @@
   // ---------- 結局報紙（E3～E5） ----------
   // 報紙標題（換行符號是標題換行的地方）、副標、照片說明。墜毀結局照最後撞到的東西，每一種都有自己的標題。
   const ENDINGS = {
-    clear: { head: '神秘怪客\n造就無菸街道', sub: '凌晨街頭一片清新，一台無人機迎著朝陽飛去', cap: '本報記者凌晨攝於街頭' },
+    // 撐到最後（通關）：照片一樣，標題看級分（12-09 試玩：ㄅㄆㄇ的報紙文字要有差異）
+    clear: {
+      'ㄅ': { head: '神秘怪客\n造就無菸街道', sub: '凌晨街頭一片清新，一台無人機迎著朝陽飛去', cap: '本報記者凌晨攝於街頭' },
+      'ㄆ': { head: '神秘無人機\n夜巡街頭', sub: '菸味少了一大半，民眾：不知道是誰，但謝謝你', cap: '本報記者凌晨攝於街頭' },
+      low: { head: '神秘無人機\n路過？', sub: '飛行軌跡很雀躍，但沒人知道它實際做了什麼', cap: '本報記者凌晨攝於街頭' },
+    },
     busted: { head: '警察逮捕\n惡作劇慣犯', sub: '路人接連被淋成落湯雞，警方循線破門', cap: '警方破門瞬間' },
     crash: {
       heron: { head: '地瓜的新朋友？！', sub: '黑冠麻鷺把墜落的無人機撿回巢裡', cap: '樹上的新成員' },
@@ -1046,8 +1129,9 @@
     },
   };
   const CRASH_OTHER = { head: '無人機墜落街頭', sub: '原因還在調查中', cap: '事發現場' };
-  function endingText(ending) {
+  function endingText(ending, pct) {
     if (!ending || ending.kind === 'crash') return ENDINGS.crash[ending && ending.cause] || CRASH_OTHER;
+    if (ending.kind === 'clear') return ENDINGS.clear[gradeFor(pct)] || ENDINGS.clear.low; // ㄇ、ㄈ、ㄉ 都是「路過？」
     return ENDINGS[ending.kind];
   }
 
@@ -1304,7 +1388,7 @@
     return { ...PAGES[i], next: i > 0 ? PAGES[i - 1] : null };
   }
   function showPaper(g) {
-    const t = endingText(g.ending);
+    const t = endingText(g.ending, result(g));
     const set = (sel, v) => {
       const el = $(sel);
       if (el) el.textContent = v;

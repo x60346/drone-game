@@ -28,6 +28,34 @@
   .big { font-size: calc(var(--s) * 12px); }
   .new { color: #f87070; }
   .hint { animation: blink 1s steps(2) infinite; }
+  /* 封面（12-09）：上下暗、中間透出黃昏街景和噴水的無人機 */
+  #title { justify-content: space-between; padding: calc(var(--s) * 8px) 0 calc(var(--s) * 5px); box-sizing: border-box;
+    background: linear-gradient(rgba(16, 24, 40, .82), rgba(16, 24, 40, .25) 42%, rgba(16, 24, 40, 0) 55%, rgba(16, 24, 40, .35) 68%, rgba(16, 24, 40, .9)); }
+  .cover-top { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 1px); }
+  .tagline { margin: 0; font-size: calc(var(--s) * 7px); color: var(--shade); background: var(--accent); padding: 0 calc(var(--s) * 4px);
+    box-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 var(--shade); letter-spacing: calc(var(--s) * 1px); }
+  /* 標題：像一塊立體招牌字——深色外框、往右下疊出紅色厚度，「無菸」黃、「巡邏隊」白，微微歪一點 */
+  .screen h1.logo { display: flex; align-items: center; gap: calc(var(--s) * 3px); font-size: calc(var(--s) * 28px); line-height: 1; transform: rotate(-3deg);
+    animation: logo-in .5s cubic-bezier(.3, 1.6, .6, 1) both; text-shadow: none; }
+  .logo span { --d: calc(var(--s) * 1px);
+    text-shadow: var(--d) 0 0 var(--shade), calc(var(--d) * -1) 0 0 var(--shade), 0 var(--d) 0 var(--shade), 0 calc(var(--d) * -1) 0 var(--shade),
+      var(--d) var(--d) 0 var(--shade), calc(var(--d) * -1) var(--d) 0 var(--shade), var(--d) calc(var(--d) * -1) 0 var(--shade), calc(var(--d) * -1) calc(var(--d) * -1) 0 var(--shade),
+      calc(var(--d) * 2) calc(var(--d) * 2) 0 #c84030, calc(var(--d) * 3) calc(var(--d) * 3) 0 #c84030, calc(var(--d) * 4) calc(var(--d) * 4) 0 var(--shade); }
+  .logo .l1 { color: var(--accent); }
+  .logo .l2 { color: #ffffff; }
+  @keyframes logo-in { 0% { transform: rotate(-3deg) scale(.3); opacity: 0; } 100% { transform: rotate(-3deg) scale(1); opacity: 1; } }
+  /* 禁菸標誌：紅圈、白色香菸（橘色菸頭）、紅色斜線 */
+  .nosmoke { position: relative; flex: none; width: calc(var(--s) * 22px); height: calc(var(--s) * 22px); box-sizing: border-box; border-radius: 50%;
+    border: calc(var(--s) * 3px) solid #d02828; background: #fff; box-shadow: 0 0 0 calc(var(--s) * 1px) var(--shade), calc(var(--s) * 3px) calc(var(--s) * 3px) 0 var(--shade); }
+  .nosmoke::before { content: ""; position: absolute; left: 14%; right: 14%; top: 42%; height: 18%;
+    background: linear-gradient(90deg, #f8f0d8 0 72%, #f08030 72% 84%, #f8d040 84%); outline: calc(var(--s) * 1px) solid var(--shade); }
+  .nosmoke::after { content: ""; position: absolute; left: 50%; top: -8%; width: calc(var(--s) * 3px); height: 116%; margin-left: calc(var(--s) * -1.5px);
+    background: #d02828; transform: rotate(45deg); }
+  .cover-bottom { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 2px); }
+  .cover-bottom .start { font-size: calc(var(--s) * 11px); color: #fff; text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 var(--shade); }
+  .cover-bottom .row { align-items: center; gap: calc(var(--s) * 6px); }
+  .cover-bottom .best { font-size: calc(var(--s) * 9px); color: var(--accent); }
+  .keys-line { margin: 0; font-size: calc(var(--s) * 6px); color: rgba(248, 240, 216, .75); }
   @keyframes blink { 50% { opacity: .3; } }
   /* 觸控（手機、平板）：換成觸控的說明，顯示暫停鈕和搖桿（R） */
   .touch-only { display: none; }
@@ -246,22 +274,21 @@
   <button id="pauseBtn" type="button" aria-label="暫停">❚❚</button>
   <button id="muteBtn" type="button" aria-label="音效開關">🔊</button>
 
+  <!-- 封面（12-09 試玩：原本有點醜）：上面是招牌風的標題，中間露出黃昏街景和噴水的無人機（畫在遊戲畫面上），下面是開始、最高分、怎麼玩 -->
   <div class="screen" id="title">
-    <h1>無菸巡邏隊</h1>
-    <div class="keys mouse-only">
-      <b>方向鍵／WASD</b><span>移動</span>
-      <b>滑鼠</b><span>瞄準</span>
-      <b>左鍵</b><span>射水（按住連射）</span>
-      <b>Esc／P</b><span>暫停</span>
+    <div class="cover-top">
+      <p class="tagline">台北街頭・空中水槍</p>
+      <h1 class="logo"><i class="nosmoke" aria-hidden="true"></i><span class="l1">無菸</span><span class="l2">巡邏隊</span></h1>
     </div>
-    <div class="keys touch-only">
-      <b>左半邊按住拖</b><span>移動</span>
-      <b>右半邊按住拖</b><span>往那個方向射水</span>
-      <b>右上 ❚❚</b><span>暫停</span>
+    <div class="cover-bottom">
+      <div class="hint start"><span class="mouse-only">點一下或按空白鍵開始</span><span class="touch-only">點一下開始</span></div>
+      <div class="row">
+        <span class="best">最高分 <span data-best>0</span></span>
+        <button id="howBtn" class="btn" type="button">怎麼玩</button>
+      </div>
+      <p class="keys-line mouse-only">方向鍵／WASD 移動・滑鼠瞄準・左鍵射水（按住連射）・Esc／P 暫停</p>
+      <p class="keys-line touch-only">左半邊拖：移動・右半邊拖：射水・右上 ❚❚ 暫停</p>
     </div>
-    <div>最高分 <span data-best>0</span></div>
-    <div class="row"><button id="howBtn" class="btn" type="button">怎麼玩</button></div>
-    <div class="hint"><span class="mouse-only">點一下或按空白鍵開始</span><span class="touch-only">點一下開始</span></div>
   </div>
 
   <div class="screen" id="paused" hidden>

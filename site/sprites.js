@@ -964,13 +964,25 @@
       rect(ctx, c.x, c.y, 2, c.h, shade('#2c3038', f));
       rect(ctx, c.x + 1, c.y, 1, c.h, shade('#4a505a', f));
     }
+    // 12-09 試玩：原本是一塊橘色板子 → 吊鉤掛著一捆鋼筋（判定範圍和以前一樣：鉤子 3×3、鋼筋 22×5）
+    // 吊鉤：灰色的鉤子
     rect(ctx, endX - 2, beamY - 4, 5, 4, OUTLINE);
-    rect(ctx, beamX - 1, beamY - 1, 24, 7, OUTLINE);
-    rect(ctx, endX - 1, beamY - 3, 3, 3, shade('#c84030', f));
-    rect(ctx, beamX, beamY, 22, 5, shade('#e89030', f));
-    rect(ctx, beamX, beamY, 22, 1, shade('#f8c060', f));
-    rect(ctx, beamX, beamY + 4, 22, 1, shade('#a85c20', f));
-    for (let x = 2; x < 22; x += 5) rect(ctx, beamX + x, beamY + 1, 1, 3, shade('#a85c20', f));
+    rect(ctx, endX - 1, beamY - 3, 3, 1, shade('#b8bcc4', f));
+    rect(ctx, endX - 1, beamY - 2, 1, 2, shade('#9098a4', f));
+    rect(ctx, endX + 1, beamY - 2, 1, 1, shade('#9098a4', f));
+    // 一捆鋼筋：三根長短不齊的生鏽鐵條（每根自己描邊，兩端參差），上面有一節一節的螺紋；兩條黃色吊帶綁住
+    const bars = [[0, 0, 20], [2, 2, 22], [1, 4, 21]]; // [從第幾格開始, 第幾行, 到第幾格]
+    for (const [x0, row, x1] of bars) rect(ctx, beamX + x0 - 1, beamY + row - 1, x1 - x0 + 2, 3, OUTLINE);
+    for (const [x0, row, x1] of bars) {
+      rect(ctx, beamX + x0, beamY + row, x1 - x0, 1, shade('#b06c3c', f));
+      for (let x = x0 + 1; x < x1; x += 2) rect(ctx, beamX + x, beamY + row, 1, 1, shade('#6a3c20', f)); // 螺紋
+      rect(ctx, beamX + x0, beamY + row, 1, 1, shade('#e8b080', f)); // 左邊的切口
+      rect(ctx, beamX + x1 - 1, beamY + row, 1, 1, shade('#e8b080', f)); // 右邊的切口
+    }
+    for (const x of [5, 15]) {
+      rect(ctx, beamX + x - 1, beamY - 1, 4, 7, OUTLINE);
+      rect(ctx, beamX + x, beamY - 1, 2, 7, shade('#f0c030', f));
+    }
   }
 
   // 招牌障礙物的背景：一棟比較高的大樓（不會撞），畫在行人後面。素色、淡，免得搶走招牌的注意力。
