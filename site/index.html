@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>無菸巡邏隊</title>
+<title>0人想吸你的二手菸</title>
 <style>
   @font-face { font-family: GamePixelTC; src: url(fonts/Cubic_11.woff2) format("woff2"); }
   :root { --s: 3; --ps: 3; --ink: #f8f0d8; --shade: #203048; --accent: #f8c040; }
@@ -35,14 +35,17 @@
   .tagline { margin: 0; font-size: calc(var(--s) * 7px); color: var(--shade); background: var(--accent); padding: 0 calc(var(--s) * 4px);
     box-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 var(--shade); letter-spacing: calc(var(--s) * 1px); }
   /* 標題：像一塊立體招牌字——深色外框、往右下疊出紅色厚度，「無菸」黃、「巡邏隊」白，微微歪一點 */
-  .screen h1.logo { display: flex; align-items: center; gap: calc(var(--s) * 3px); font-size: calc(var(--s) * 28px); line-height: 1; transform: rotate(-3deg);
+  /* 12-09 改名「0人想吸你的二手菸」：兩行，「0」紅色特大 */
+  .screen h1.logo { display: flex; align-items: center; gap: calc(var(--s) * 4px); font-size: calc(var(--s) * 21px); line-height: 1; transform: rotate(-3deg);
     animation: logo-in .5s cubic-bezier(.3, 1.6, .6, 1) both; text-shadow: none; }
-  .logo span { --d: calc(var(--s) * 1px);
+  .logo .lines { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--s) * 2px); }
+  .logo .l1, .logo .l2 { --d: calc(var(--s) * 1px);
     text-shadow: var(--d) 0 0 var(--shade), calc(var(--d) * -1) 0 0 var(--shade), 0 var(--d) 0 var(--shade), 0 calc(var(--d) * -1) 0 var(--shade),
       var(--d) var(--d) 0 var(--shade), calc(var(--d) * -1) var(--d) 0 var(--shade), var(--d) calc(var(--d) * -1) 0 var(--shade), calc(var(--d) * -1) calc(var(--d) * -1) 0 var(--shade),
       calc(var(--d) * 2) calc(var(--d) * 2) 0 #c84030, calc(var(--d) * 3) calc(var(--d) * 3) 0 #c84030, calc(var(--d) * 4) calc(var(--d) * 4) 0 var(--shade); }
   .logo .l1 { color: var(--accent); }
   .logo .l2 { color: #ffffff; }
+  .logo .zero { font-weight: normal; color: #ff5a3c; font-size: 1.3em; margin-right: calc(var(--s) * 1px); }
   @keyframes logo-in { 0% { transform: rotate(-3deg) scale(.3); opacity: 0; } 100% { transform: rotate(-3deg) scale(1); opacity: 1; } }
   /* 禁菸標誌：紅圈、白色香菸（橘色菸頭）、紅色斜線 */
   .nosmoke { position: relative; flex: none; width: calc(var(--s) * 22px); height: calc(var(--s) * 22px); box-sizing: border-box; border-radius: 50%;
@@ -278,7 +281,7 @@
   <div class="screen" id="title">
     <div class="cover-top">
       <p class="tagline">台北街頭・空中水槍</p>
-      <h1 class="logo"><i class="nosmoke" aria-hidden="true"></i><span class="l1">無菸</span><span class="l2">巡邏隊</span></h1>
+      <h1 class="logo" aria-label="0人想吸你的二手菸"><i class="nosmoke" aria-hidden="true"></i><span class="lines"><span class="l1"><b class="zero">0</b>人想吸</span><span class="l2">你的二手菸</span></span></h1>
     </div>
     <div class="cover-bottom">
       <div class="hint start"><span class="mouse-only">點一下或按空白鍵開始</span><span class="touch-only">點一下開始</span></div>
