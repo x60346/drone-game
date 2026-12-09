@@ -8,6 +8,7 @@
 // 用法：node test/reach.check.js [局數，預設 40] [第一個 seed，預設 1]
 const G = require('../site/game-core.js');
 const { W, C, SKY_BOTTOM } = G;
+if (process.env.WEAPON) C.weapon = process.env.WEAPON; // WEAPON=chili 測辣椒醬（沒寫就是水槍）
 
 const games = Number(process.argv[2]) || 40;
 const first = Number(process.argv[3]) || 1;

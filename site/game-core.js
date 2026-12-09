@@ -25,8 +25,8 @@
     waterSpeed: 260,
     fireInterval: 1 / 12, // C5：每秒 12 發，前後接起來看起來像一道水柱
     waterSize: 3,
-    // 12-09 辣椒醬版（try/chili）：噴出去的是辣椒醬，會往下掉（拋物線）。'water' 就是原本的水槍
-    weapon: 'chili',
+    // 武器：'water' 原本的水槍（直直飛）；'chili' 辣椒醬（12-09，會往下掉，拋物線）。封面上可以換
+    weapon: 'water',
     sauceSpeed: 210, // 辣椒醬射出去的速度（像素／秒）
     sauceGravity: 260, // 往下掉的加速度（像素／秒²）
     hp: 3, // H1

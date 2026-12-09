@@ -7,7 +7,15 @@
   // ---------- 計分：空氣汙染條（12-08 使用者選定；測試設定已刪除） ----------
   // 沒噴到、走出畫面的抽菸的人讓汙染上升；成績是空氣品質 ＝ 100 － 汙染（%）
   const SCORING = 'smog';
-  const BEST_KEY = (window.GameCore || {}).C && window.GameCore.C.weapon === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog'; // 辣椒醬版的最高分另外存，不蓋掉水槍版的
+  // 12-09：封面上可以換武器（水槍／辣椒醬），記住上次選的；沒選過就是原本的水槍
+  const WEAPON_KEY = 'smoke-patrol-weapon';
+  try {
+    const wpn = localStorage.getItem(WEAPON_KEY);
+    if (wpn === 'water' || wpn === 'chili') C.weapon = wpn;
+  } catch {
+    /* 讀不到就用預設的水槍 */
+  }
+  const bestKey = () => (C.weapon === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog'); // 兩種武器的最高分分開存，不會互相蓋掉
   const result = (g) => G.percent(g) || 0;
   const fmt = (v) => v + '%';
 
@@ -24,14 +32,14 @@
   // ---------- 最高分（S2） ----------
   function readBest() {
     try {
-      return Math.max(0, Number(localStorage.getItem(BEST_KEY)) || 0);
+      return Math.max(0, Number(localStorage.getItem(bestKey())) || 0);
     } catch {
       return 0; // 瀏覽器不允許存資料時，照樣可以玩
     }
   }
   function writeBest(v) {
     try {
-      localStorage.setItem(BEST_KEY, String(v));
+      localStorage.setItem(bestKey(), String(v));
     } catch {
       /* 存不進去就算了 */
     }
@@ -39,7 +47,7 @@
   let best = readBest();
   // 別的分頁破紀錄時，這一頁顯示的最高分也跟著更新
   window.addEventListener('storage', (e) => {
-    if (e.key !== BEST_KEY) return;
+    if (e.key !== bestKey()) return;
     best = Math.max(best, readBest());
     for (const el of document.querySelectorAll('[data-best]')) el.textContent = fmt(best);
   });
@@ -434,8 +442,10 @@
     heart: '#f04858', heartEmpty: '#503040', text: '#ffffff', textShade: '#203048',
   };
   // 12-09 辣椒醬版：噴出去的、濺開的、封面上的，全部換成橘紅色的辣椒醬
-  const CHILI = C.weapon === 'chili';
-  if (CHILI) Object.assign(PAL, { water: PAL.sauce, waterLight: PAL.sauceLight, waterDark: PAL.sauceDark });
+  const WATER_COL = { water: PAL.water, waterLight: PAL.waterLight, waterDark: PAL.waterDark };
+  const SAUCE_COL = { water: PAL.sauce, waterLight: PAL.sauceLight, waterDark: PAL.sauceDark };
+  let CHILI = C.weapon === 'chili'; // 換武器時 useWeapon() 會改
+  Object.assign(PAL, CHILI ? SAUCE_COL : WATER_COL);
 
   const rect = (x, y, w, h, c) => {
     ctx.fillStyle = c;
@@ -737,7 +747,8 @@
 
   // 水柱：每一發往回拖一條尾巴，長度剛好接到下一發，連起來就是一道水柱。
   // 判定還是只看最前端那一點（規則在 game-core.js）。三層顏色：深藍外框、水藍、白色亮線。
-  const STREAM = (CHILI ? C.sauceSpeed : C.waterSpeed) * C.fireInterval + 1;
+  const streamLen = () => (CHILI ? C.sauceSpeed : C.waterSpeed) * C.fireInterval + 1;
+  let STREAM = streamLen();
   // 12-09 辣椒醬版：像擠醬料一樣一坨一坨噴出去：前面一團比較大、歪歪的，後面拖著越來越細的尾巴，
   // 旁邊甩出幾滴小醬點；每坨大小、扭的方向都不太一樣（seed 第一次畫時隨機給，只影響畫面）
   function drawSauceStream(waters) {
@@ -1087,9 +1098,8 @@
     chili: { name: '辣椒醬', textX: 56, icon: ['.kkkkkkkkkkk....kk.', 'kSWBYYYYWSLSkkkkRRk', 'kSWBYrrYWSSSSSLSRrk', 'kSWBrrYYWSSSSSSSRRk', 'kSWBYYYYWSSSSSSSRrk', 'kSWBYYYYWSSSkkkkRRk', '.kkkkkkkkkkk....kk.'] },
   };
   const WEAPON_COL = { k: '#202030', y: '#f8c060', o: '#e07828', b: '#58a8f0', w: '#d8f4ff', R: '#e83020', S: '#a01810', L: '#e86048', W: '#f4f4ec', B: '#2a78d8', Y: '#f8e040', r: '#e02818' };
-  let weapon = CHILI ? 'chili' : 'water';
   function drawWeapon() {
-    const w = WEAPONS[weapon];
+    const w = WEAPONS[CHILI ? 'chili' : 'water'];
     w.icon.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(34 + i, 3 + j, 1, 1, WEAPON_COL[ch]); }));
     tinyText(w.name, w.textX || 47, 2, '#ffffff'); // 和愛心同一排（愛心 y 4～9，字 8 格高 y 2～9，底對齊愛心）
   }
@@ -1804,6 +1814,33 @@
     }
     if (tutThenPlay) startGame();
     else setMode('title');
+  }
+  // ---------- 換武器（12-09）：封面上的按鈕，水槍 ⇄ 辣椒醬 ----------
+  const weaponBtn = document.getElementById('weaponBtn');
+  function useWeapon(name) {
+    C.weapon = name;
+    CHILI = name === 'chili';
+    Object.assign(PAL, CHILI ? SAUCE_COL : WATER_COL);
+    STREAM = streamLen();
+    best = readBest();
+    for (const el of document.querySelectorAll('[data-best]')) el.textContent = fmt(best);
+    const say = (sel, water, chili) => { for (const el of document.querySelectorAll(sel)) el.textContent = CHILI ? chili : water; };
+    say('[data-verb]', '射水', '噴辣椒醬');
+    say('[data-verb-short]', '射水', '噴醬');
+    say('[data-ad]', '會噴水', '不怕辣');
+    if (weaponBtn) weaponBtn.textContent = CHILI ? '武器：辣椒醬' : '武器：水槍';
+  }
+  useWeapon(C.weapon);
+  if (weaponBtn) {
+    weaponBtn.addEventListener('click', () => {
+      useWeapon(CHILI ? 'water' : 'chili');
+      try {
+        localStorage.setItem(WEAPON_KEY, C.weapon);
+      } catch (e) {
+        /* 存不進去，下次打開又是水槍 */
+      }
+      sfx('shoot');
+    });
   }
   const howBtn = document.getElementById('howBtn');
   if (howBtn) howBtn.addEventListener('click', () => openTut(false));
