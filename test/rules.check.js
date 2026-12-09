@@ -677,14 +677,29 @@ test('O1 斑鳩邊飛邊叫「咕」，字塊會飄走並消失', () => {
   assert.equal(s.obstacles.length, 0);
 });
 
-test('O1 行道樹上站著黑冠麻鷺：會縮脖子和伸長，伸長時變高，撞到也會扣血', () => {
+test('O1 行道樹上站著黑冠麻鷺：平常縮脖子，無人機靠近才伸長（12-09），伸長時變高，撞到也會扣血', () => {
   let seq = [0.5, 0.1]; // 第一個決定樹高，第二個 < 0.4 代表有麻鷺
   const r = () => seq.shift();
   const o = { ...G.makeObstacle('tree', r), x: 100, age: 0 };
   assert.equal(o.heron, true);
-  const topAt = (age) => Math.min(...G.obstacleRects({ ...o, age }).map((q) => q.y));
-  assert.equal(topAt(0), o.top - C.heron.down, '縮脖子');
-  assert.equal(topAt(C.heron.every * 1.5), o.top - C.heron.up, '伸長');
+  const topWith = (droneX) => {
+    const s = quiet();
+    s.drone = { x: droneX, y: 10, vy: 0 };
+    const t = { ...o, x: 140 };
+    s.obstacles.push(t);
+    G.step(s, idle());
+    return { up: G.heronUp(t), top: Math.min(...G.obstacleRects(t).map((q) => q.y)), top0: t.top };
+  };
+  for (const x of [10, 60, 180, 230]) {
+    const r = topWith(x);
+    assert.equal(r.up, false, `無人機在 x ${x}，離很遠：縮著`);
+    assert.equal(r.top, r.top0 - C.heron.down, '縮脖子的高度');
+  }
+  for (const x of [100, 130, 150]) {
+    const r = topWith(x);
+    assert.equal(r.up, true, `無人機在 x ${x}，靠近：伸長`);
+    assert.equal(r.top, r.top0 - C.heron.up, '伸長的高度');
+  }
   assert.ok(C.heron.up - C.heron.down >= 6, '兩個樣子要差很多');
   const s = quiet();
   s.drone = { x: 100 - 6, y: o.top - C.heron.down + 2, vy: 0 };
@@ -1153,7 +1168,7 @@ test('N4 夜鷺：站著撞不到；走到畫面中間附近，旁邊的路人�
   assert.equal(G.obstacleRects(o).length, 1, '飛起來會撞');
 });
 
-test('12-09 夜鷺看得到：最快捲動時，站著被喊至少 1 秒、在畫面裡飛起來、飛的樣子至少看得到 2 秒', () => {
+test('12-09 夜鷺看得到：最快捲動時，站著被喊至少 0.8 秒、在畫面裡飛起來、飛的樣子至少看得到 0.6 秒', () => {
   for (const shoutX of C.nheron.shoutX) {
     const s = quiet();
     s.time = 80; // 夜晚、捲動最快
@@ -1172,8 +1187,8 @@ test('12-09 夜鷺看得到：最快捲動時，站著被喊至少 1 秒、在�
       if (on && o.state === 'fly') fly += DT;
     }
     assert.ok(takeoffX !== null && takeoffX > 0, `x ${shoutX}：在畫面裡飛起來（${takeoffX}）`);
-    assert.ok(stand >= 1, `x ${shoutX}：站著只看得到 ${stand.toFixed(2)} 秒`);
-    assert.ok(fly >= 2, `x ${shoutX}：飛只看得到 ${fly.toFixed(2)} 秒`);
+    assert.ok(stand >= 0.8, `x ${shoutX}：站著只看得到 ${stand.toFixed(2)} 秒`);
+    assert.ok(fly >= 0.6, `x ${shoutX}：飛只看得到 ${fly.toFixed(2)} 秒（12-09 改垂直往上飛，跟著街道捲走，看得到的時間比較短）`);
   }
   // 旁邊有障礙物、拖到太左邊：起飛時已經捲出畫面，就不喊了
   const s = quiet();
@@ -1182,6 +1197,49 @@ test('12-09 夜鷺看得到：最快捲動時，站著被喊至少 1 秒、在�
   s.obstacles.push(o);
   G.step(s, idle());
   assert.equal(o.state, 'stand', '0.6 秒後已經在畫面外，不喊');
+});
+
+test('12-09 夜鷺垂直往上飛：飛起來也跟著街道捲動（不往右飄），會從畫面左半邊、無人機會在的高度經過', () => {
+  for (const time of [45, 80]) {
+    const s = quiet();
+    s.time = time;
+    s.hp = 1e9;
+    const o = { type: 'nheron', state: 'fly', x: 150, y: GROUND_Y - 10, age: 0, shoutX: 0 };
+    const tree = { type: 'light', x: 150, age: 0 };
+    s.obstacles.push(o, tree);
+    let leftLow = false;
+    for (let i = 0; i < 3 / DT && !o.dead && o.x > -C.nheron.w; i++) {
+      s.inv = 1e9;
+      const [x0, tx0] = [o.x, tree.x];
+      G.step(s, idle());
+      assert.ok(Math.abs((x0 - o.x) - (tx0 - tree.x)) < 1e-9, '和路邊的東西一起捲動');
+      if (o.x < W / 2 && o.y < SKY_BOTTOM - 20) leftLow = true;
+    }
+    assert.ok(leftLow, `第 ${time} 秒：飛到畫面左半邊時已經在無人機會飛的高度`);
+  }
+});
+
+test('12-09 晚上沒有吊車（黑黑的看不到），改成會發光的招牌', () => {
+  let night = 0;
+  let signs = 0;
+  for (let seed = 1; seed <= 15; seed++) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    while (s.mode === 'play') {
+      s.inv = 1e9;
+      const before = new Set(s.obstacles);
+      G.step(s, idle());
+      for (const o of s.obstacles) {
+        if (before.has(o)) continue;
+        if (s.time >= C.phase.night - C.noCraneBefore) {
+          night++;
+          assert.notEqual(o.type, 'crane', `seed ${seed} 第 ${s.time.toFixed(1)} 秒出現吊車`);
+          if (o.type === 'sign') signs++;
+        }
+      }
+    }
+  }
+  assert.ok(night > 0 && signs > 0, '晚上還是有招牌');
 });
 
 test('8+9 飆車族（夜晚）騎機車從前面（右邊）迎面衝過來、邊騎邊抽菸，可以噴；不停紅燈（12-09）', () => {
@@ -1420,7 +1478,7 @@ test('A1 噴錯路人、撞到東西，連擊歸零', () => {
 });
 
 // ---------- 百分比計分、固定關卡（try/modes） ----------
-test('汙染條 smog（12-08 第二版）：只有沒噴到、走出畫面的人才 +汙染；噴得早晚不影響；空氣品質 ＝ 100 － 汙染', () => {
+test('汙染條 smog：汙染 ＝ 跑掉的比例 × 巡邏了多久；只有沒噴到、走出畫面的人才算跑掉；空氣品質 ＝ 100 － 汙染', () => {
   const s = quiet();
   s.scoring = 'smog';
   assert.equal(G.createGame(5, { scoring: 'smog' }).smog, 0);
@@ -1432,13 +1490,15 @@ test('汙染條 smog（12-08 第二版）：只有沒噴到、走出畫面的人
   // 噴熄第一個，讓三個都捲出畫面左邊
   s.smokers[0].state = 'fleeing';
   s.smokers[0].hitT = 0;
+  s.stats.hit = 1;
   let missed = 0;
   for (let i = 0; i < 60 * 5; i++) {
     G.step(s, idle());
     missed += s.events.filter((e) => e === 'missed').length;
     s.events.length = 0;
   }
-  assert.ok(Math.abs(s.smog - 2 * C.smog.miss) < 1e-9, '兩個沒噴到的跑掉：' + s.smog);
+  assert.equal(s.missedN, 2, '兩個沒噴到的跑掉');
+  assert.ok(Math.abs(s.smog - 100 * (s.time / C.clearAt) * (2 / 3)) < 1e-9, '跑掉 2／3，乘上巡邏了多久：' + s.smog);
   assert.equal(missed, 2, '每個跑掉的人只算一次');
   // 還沒走進畫面就不算（從右邊外面生出來的人）
   const t = quiet();
@@ -1453,36 +1513,53 @@ test('汙染條 smog（12-08 第二版）：只有沒噴到、走出畫面的人
   G.step(b, idle());
   assert.equal(b.smog, 0, '還在右邊外面');
   run(b, idle(), 3);
-  assert.ok(Math.abs(b.smog - C.smog.miss) < 1e-9, '騎出左邊：' + b.smog);
+  assert.equal(b.missedN, 1, '騎出左邊');
+  assert.ok(Math.abs(b.smog - 100 * (b.time / C.clearAt)) < 1e-9, '一個都沒噴到：' + b.smog);
   s.smog = 37.4;
   assert.equal(G.percent(s), 62, '空氣品質 ＝ 100 － 汙染（無條件捨去）');
 });
 
-test('汙染條 smog：墜毀時剩下沒巡邏的時間，汙染照比例漲到 100', () => {
+test('汙染條 smog：墜毀時剩下沒巡邏的時間全部算汙染', () => {
   const s = quiet();
   s.scoring = 'smog';
   s.smog = 20;
   s.time = C.clearAt / 2; // 撐了一半
   G.endSmog(s);
-  assert.equal(s.smogEnd, 60, '20 ＋ (100－20) × 一半 ＝ 60');
-  assert.equal(G.percent(s), 40, '墜毀的當下就是最後成績（最高分在這時候存）');
+  assert.equal(s.smogEnd, 70, '巡邏的一半跑掉了 20 ＋ 沒巡邏的一半 50 ＝ 70');
+  assert.equal(G.percent(s), 30, '墜毀的當下就是最後成績（最高分在這時候存）');
   s.time = C.clearAt;
   G.endSmog(s);
   assert.equal(s.smogEnd, 20, '撐到最後就不會再漲');
 });
 
-test('汙染條 smog：整關一個都沒噴，汙染接近 100；全部噴熄是 0（空氣品質 100%）', () => {
-  const run = (shoot) => {
-    const s = G.createGame(20261208, { scoring: 'smog' });
+test('汙染條 smog：整關一個都沒噴就是 0%；全部噴熄是 100%；噴一半大約 50%', () => {
+  const run = (shoot, seed) => {
+    const s = G.createGame(seed, { scoring: 'smog' });
     s.hp = 1e9;
     while (s.mode === 'play') {
       G.step(s, idle());
-      if (shoot) for (const p of s.smokers) if (p.state === 'smoking' && p.seen) { p.state = 'fleeing'; p.hitT = 0; }
+      for (const p of s.smokers) if (p.state === 'smoking' && p.seen && !p.decided) { p.decided = true; if (shoot(p)) { p.state = 'fleeing'; p.hitT = 0; s.stats.hit += 1; } }
     }
-    return s.smog;
+    return G.percent(s);
   };
-  assert.ok(run(false) >= 80, '都沒噴：' + run(false));
-  assert.equal(run(true), 0);
+  for (const seed of [1, 2, 3, 20261208]) {
+    assert.equal(run(() => false, seed), 0, `seed ${seed} 都沒噴`);
+    assert.equal(run(() => true, seed), 100, `seed ${seed} 全部噴到`);
+    let i = 0;
+    const half = run(() => i++ % 2 === 0, seed);
+    assert.ok(half >= 40 && half <= 60, `seed ${seed} 噴一半：${half}`);
+  }
+});
+
+test('12-09 試玩：一個都沒噴，不管飛到什麼時候墜毀或被抓，空氣品質都是 0%', () => {
+  for (const at of [10, 45, 75, 89]) {
+    const s = G.createGame(5, { scoring: 'smog' });
+    s.hp = 1e9;
+    while (s.time < at) G.step(s, idle());
+    assert.ok(s.missedN > 0, '有人跑掉');
+    G.endSmog(s);
+    assert.equal(G.percent(s), 0, `第 ${at} 秒結束：${G.percent(s)}%`);
+  }
 });
 
 test('百分比 fixed：噴熄 ÷ 這一關全部的抽菸的人；噴錯人不扣；沒通關也照算', () => {
@@ -1539,4 +1616,21 @@ test('12-09 樹下、紅綠燈下不會兩邊同時有抽菸的人（玩家要�
     }
   }
   assert.ok(poles > 1000, '真的有檢查到樹和紅綠燈');
+});
+
+test('12-09 樹、紅綠燈會夾在兩個抽菸的人中間時，晚一點再放（直接擺出這個情況）', () => {
+  for (const pick of [0.3, 0.05]) { // 0.3 → 行道樹、0.05 → 紅綠燈
+    const s = quiet();
+    s.nextObstacleAt = s.scrollX; // 下一步就放障礙物
+    s.random = () => pick;
+    const g = s.scrollX + W + 16; // 障礙物出現時樹幹、燈桿在街上的位置（約略）
+    s.marks = [{ a: g - 30, b: g - 22 }, { a: g + 22, b: g + 30 }]; // 兩邊各一個抽菸的人
+    G.step(s, idle());
+    assert.equal(s.obstacles.filter((o) => o.type === 'tree' || o.type === 'light').length, 0, '兩邊都有人：先不放');
+    assert.ok(s.nextObstacleAt > s.scrollX, '晚一點再放');
+    s.marks = [{ a: g - 30, b: g - 22 }]; // 只有一邊
+    s.nextObstacleAt = s.scrollX;
+    G.step(s, idle());
+    assert.equal(s.obstacles.filter((o) => o.type === 'tree' || o.type === 'light').length, 1, '只有一邊：照常放');
+  }
 });

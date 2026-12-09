@@ -456,7 +456,7 @@ test('E5 撞樹墜毀：報紙標題照撞到的東西，寫出分數、成功�
   const t = await started(storage);
   const g = await endGame(t, (g) => {
     g.time = G.C.clearAt / 2;
-    g.smog = 10;
+    g.missedN = 2;
     g.stats = { seen: 5, hit: 3, oops: 1 };
     g.hp = 1;
     g.obstacles.push({ ...G.makeObstacle('tree', () => 0.5), x: g.drone.x + 7, age: 0 });
@@ -467,8 +467,8 @@ test('E5 撞樹墜毀：報紙標題照撞到的東西，寫出分數、成功�
   assert.equal((t.others['[data-hits]'] || {}).textContent, '3／5');
   assert.equal(t.others['[data-oops]'].textContent, 1);
   assert.equal(t.isNew.hidden, false, '新高分');
-  assert.equal(t.score.textContent, '45%', '汙染 10 ＋ 剩一半時間 (100－10)×½ ＝ 55，空氣品質 45%');
-  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄇ');
+  assert.equal(t.score.textContent, '30%', '前一半跑掉 2／5：汙染 100×½×⅖ ＝ 20，＋ 沒巡邏的一半 50 ＝ 70，空氣品質 30%');
+  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄈ', '15～39 是 ㄈ');
 });
 
 test('E5 通關：報紙寫通關標題；全部噴到是空氣品質 100%、ㄅ級分、號外；破紀錄會存起來', async () => {
