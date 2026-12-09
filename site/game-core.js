@@ -39,15 +39,17 @@
     hitScore: 100, // T2
     comboWindow: 3, // A1：上一個噴中後幾秒內再噴中，連擊才接得上
     comboMax: 5, // A1：倍率最高 ×5
-    // 汙染條計分（'smog'，12-08 選定）：沒噴到、走出畫面的抽菸的人，每個讓汙染 +miss（全部噴到就是 100%）
-    // 全部沒噴大約剛好 100。墜毀或被抓：沒人巡邏的剩下時間，汙染照比例往 100 漲（fill 秒內漲完）
-    smog: { miss: 1.9, fill: 1.2 },
+    // 汙染條計分（'smog'，12-08 選定）：汙染 ＝ 跑掉的比例（沒噴到、走出畫面 ÷ 已經噴到或跑掉的）× 巡邏了多久（到通關是 100%）
+    // 12-09 試玩：原本每跑掉一個固定 +1.9，人數不一定 → 一個都沒噴也有 40%。改成比例：一個都沒噴就是 0%，全部噴到是 100%
+    // 墜毀或被抓：沒人巡邏的剩下時間，汙染照比例往 100 漲（fill 秒內漲完）
+    smog: { fill: 1.2 },
     weaveAmp: 8, // S 型走的人在三排之間來回
     // 鳥：麻雀小、快、三隻一群；珠頸斑鳩大、慢、會叫「咕、固、菇」（對話框）
     sparrow: { w: 8, h: 6, extra: 55, wave: 3, waveSpeed: 6 },
     dove: { w: 14, h: 7, extra: 8, wave: 4, waveSpeed: 2 },
     coo: { w: 42, h: 16, extra: 0, life: 1.6, every: 1.4 }, // 「咕固菇」三個字一起出現在一個對話框，跟在斑鳩後面；講完停 every 秒再叫
-    heron: { down: 9, up: 17, every: 1.5 }, // 黑冠麻鷺：縮脖子 9 高、伸長 17 高，每 1.5 秒換一次
+    // 黑冠麻鷺：縮脖子 9 高、伸長 17 高。12-09 試玩：改成無人機靠近（前後 near 像素內）才伸長，平常縮著
+    heron: { down: 9, up: 17, near: 30 },
     lightTop: 70, // 紅綠燈都一樣高；只有燈箱會撞，柱子不會
     treeTop: [50, 100], // 行道樹有高有低（再高會和鳥群一起把路堵住，O4）
     // T5：紅綠燈附近的抽菸的人，紅燈停下來等，綠燈走比較快
@@ -64,11 +66,13 @@
     smellRange: 50, // 學生離抽菸的人多近會聞到煙味
     studentRush: 3, // 學生聞到煙味時走路速度變幾倍
     // 第三階段（N、R）
-    phase: { dusk: 30, night: 60, blend: 5 }, // N1：幾秒開始轉黃昏、夜晚，用幾秒慢慢變色（12-08：30 秒就換階段）
+    phase: { dusk: 30, night: 60, blend: 5 },
+    noCraneBefore: 3, // 天黑前幾秒開始就不放吊車（放出來的會一路捲到天黑） // N1：幾秒開始轉黃昏、夜晚，用幾秒慢慢變色（12-08：30 秒就換階段）
     // N4（12-08）：夜鷺。站在路邊像企鵝，路人喊「企鵝！」之後起飛，飛起來才會撞到無人機
     // 12-09 試玩：原本站不到半秒就飛走；改成 x 90～140、1 秒後，又變成還沒飛就捲出畫面。
-    // 第二版：x 130～175 喊、0.6 秒後飛；飛起來往右上飛（drift 負的＝往右），在畫面上看得久
-    nheron: { w: 14, h: 6, standW: 12, standH: 13, shoutX: [130, 175], takeoff: 0.6, rise: 45, drift: -20, clear: 4 },
+    // 第二版：x 130～175 喊、0.6 秒後飛，往右上飛。12-09 試玩：往右飛和畫面捲動差不多快，無人機在左邊根本撞不到
+    // 第三版：垂直往上飛（跟著街道一起往左捲），會從無人機前面升起來；喊的位置往右移，飛起來時還在畫面中間
+    nheron: { w: 14, h: 6, standW: 12, standH: 13, shoutX: [170, 200], takeoff: 0.6, rise: 70, clear: 4 },
     deliverySpeed: 200, // 外送機車（12-08）：從後面（左邊）騎上來，比捲動最快時還快
     preview: 0.25, // 12-09：黃昏有時先出現夜晚的鹹酥雞攤、火鍋（抽菸的人仍在好噴的位置），晚上才不會突然看不懂
     bikerSpeed: 30, // 8+9 飆車族：12-09 試玩改成從前面（右邊）迎面騎過來；再加上捲動，衝得比路人快很多，但還來得及噴
@@ -144,16 +148,18 @@
   function stepSmog(s) {
     if (s.scoring !== 'smog') return;
     if (s.mode === 'play') {
-      // 12-08 第二版：只有沒噴到、離開畫面的人才算汙染（每人 +miss）。全部噴到就是 100%，噴得早晚不影響
+      // 只有沒噴到、離開畫面的人才算跑掉。全部噴到就是 100%，噴得早晚不影響
       for (const p of s.smokers) {
         const out = p.x >= W || p.x + (p.w || C.smokerW) <= 0;
         if (!out) p.shown = true; // 進過畫面
         else if (p.shown && !p.missed && p.state === 'smoking') {
           p.missed = true; // 跑掉了
-          s.smog += C.smog.miss;
+          s.missedN += 1;
           s.events.push('missed');
         }
       }
+      const done = s.stats.hit + s.missedN;
+      s.smog = done ? 100 * Math.min(1, s.time / C.clearAt) * (s.missedN / done) : 0;
     } else if (s.smogEnd !== undefined) {
       // 墜毀、被抓之後：汙染慢慢漲到最後的數字，讓玩家看到「沒人巡邏，煙繼續飄」
       const speed = Math.max(1, s.smogEnd - s.smogFrom) / C.smog.fill;
@@ -163,11 +169,11 @@
     s.smog = Math.max(0, Math.min(100, s.smog));
   }
   function endSmog(s) {
-    // 剩下沒巡邏的時間，汙染照比例漲到 100
+    // 剩下沒巡邏的時間全部算汙染：汙染 ＝ 巡邏時跑掉的 ＋ 100 × 剩下的時間比例（一個都沒噴就剛好 100）
     if (s.scoring !== 'smog') return;
     const left = Math.max(0, C.clearAt - s.time) / C.clearAt;
     s.smogFrom = s.smog;
-    s.smogEnd = s.smog + (100 - s.smog) * left;
+    s.smogEnd = Math.min(100, s.smog + 100 * left);
   }
   // 留友看（12-08）：同一組還站在原地、沒被噴到的路人，有機會喊一聲，頭上冒出讚或愛心
   function cheer(s, p) {
@@ -193,6 +199,7 @@
       scoring: opts.scoring || 'flat',
       total: opts.total || 0, // 'fixed'：這一關總共會出現幾個抽菸的人
       smog: 0, // 'smog'：空氣汙染 0～100
+      missedN: 0, // 'smog'：沒噴到、跑出畫面的抽菸的人
       mode: 'play', // play → falling → over
       time: 0,
       score: 0,
@@ -234,7 +241,12 @@
 
   // 黑冠麻鷺現在是不是伸長脖子
   function heronUp(o) {
-    return Math.floor(o.age / C.heron.every) % 2 === 1;
+    return !!o.up;
+  }
+  // 無人機在麻鷺前後 near 像素內 → 伸長脖子（每一步更新）
+  function heronNear(o, d) {
+    const hx = o.x - 2; // 麻鷺左邊（寬 8）
+    return d.x + C.droneW > hx - C.heron.near && d.x < hx + 8 + C.heron.near;
   }
 
   // 障礙物由幾個方塊組成，回傳畫面上的實際位置。
@@ -499,7 +511,9 @@
 
   function spawnObstacle(s) {
     const r = s.random;
-    const type = OBSTACLE_TYPES[Math.min(3, Math.floor(r() * 4))];
+    let type = OBSTACLE_TYPES[Math.min(3, Math.floor(r() * 4))];
+    // 12-09 試玩：晚上吊車黑黑的完全看不到 → 快天黑時就不放吊車，改放會發光的招牌
+    if (type === 'crane' && s.time >= C.phase.night - C.noCraneBefore) type = 'sign';
     const o = { ...makeObstacle(type, r), x: W + 14, age: r() * 6 };
     if (POLES.includes(type) && poleBothSides(s, o.x + 2)) {
       // 12-09：樹、紅綠燈會落在兩個抽菸的人中間 → 晚一點再放
@@ -737,7 +751,7 @@
   function updateNightHeron(s, o, scroll) {
     const N = C.nheron;
     o.age += DT;
-    o.x -= (o.state === 'fly' ? N.drift : scroll) * DT;
+    o.x -= scroll * DT; // 站著、飛起來都跟著街道走（飛起來是垂直往上）
     if (o.state === 'stand') {
       if (o.x < o.shoutX && o.x - scroll * N.takeoff > 10) { // 起飛時已經捲出畫面就不喊了（玩家看不到）
         // 旁邊有紅綠燈、樹、吊車、招牌時先不飛，免得一起把路堵住（O4）
@@ -950,6 +964,7 @@
       } else {
         o.age += DT;
         o.x -= move;
+        if (o.type === 'tree' && o.heron) o.up = heronNear(o, s.drone);
         if (o.type === 'ring') o.y -= C.ring.rise * DT; // 煙圈慢慢往上飄
       }
     }
