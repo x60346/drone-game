@@ -814,6 +814,7 @@
     drawSmog(g);
     for (let i = 0; i < C.hp; i++) heart(4 + i * 9, 4, i < g.hp); // H1
     drawOops(g);
+    drawWeapon();
 
   }
 
@@ -929,6 +930,18 @@
         }
       });
     }
+  }
+  // 現在的武器（12-09 使用者要的）：血量右邊，圖示＋名字。目前只有水槍，之後加武器就加在 WEAPONS
+  // k 外框、y 槍身亮面、o 槍身、b 水箱、w 水箱反光
+  const WEAPONS = {
+    water: { name: '水槍', icon: ['...kkkkk....', '...kbwbk....', 'kkkkbbbkkkk.', 'kyyyyyyyyyok', 'koooooooookk', 'kkooookkkk..', '.kook.k.....', '.kook.......', '.kkkk.......'] },
+  };
+  const WEAPON_COL = { k: '#202030', y: '#f8c060', o: '#e07828', b: '#58a8f0', w: '#d8f4ff' };
+  let weapon = 'water';
+  function drawWeapon() {
+    const w = WEAPONS[weapon];
+    w.icon.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(36 + i, 3 + j, 1, 1, WEAPON_COL[ch]); }));
+    label(w.name, 51, 1, '#ffffff', 11);
   }
   // 墜落：無人機壞掉、邊轉邊掉，拖著黑煙
   function drawFallingDrone(g) {
@@ -1285,7 +1298,7 @@
   ];
   // ㄅ級分（12-08，台灣 YouTuber 的注音評分）：ㄅ 最好，接著 ㄆ、ㄇ、ㄈ、ㄉ。上面三級和報紙版面同一條線
   const GRADES = [[90, 'ㄅ'], [70, 'ㄆ'], [40, 'ㄇ'], [15, 'ㄈ'], [0, 'ㄉ']];
-  const gradeFor = (pct) => GRADES.find(([min]) => pct >= min)[1] + '級分';
+  const gradeFor = (pct) => GRADES.find(([min]) => pct >= min)[1]; // 12-09：印章只蓋字（ㄅ～ㄉ），不寫「級分」
   function pageFor(score) {
     const i = PAGES.findIndex((p) => score >= p.min);
     return { ...PAGES[i], next: i > 0 ? PAGES[i - 1] : null };
@@ -1320,6 +1333,8 @@
     }
     const paper = document.getElementById('paper');
     if (paper && paper.dataset) paper.dataset.tier = page.tier;
+    const overEl = document.getElementById('over');
+    if (overEl && overEl.dataset) overEl.dataset.tier = page.tier; // 號外背後的金光、頭版的聚光燈
     if (paper) {
       const over = document.getElementById('over');
       paper.classList.remove('fly');
@@ -1329,7 +1344,8 @@
       if (over) over.classList.add('slam');
     }
     sfx('flutter');
-    sfx('paper', 0.95); // 拍下去的那一下（動畫 86% ≈ 0.95 秒）
+    sfx('paper', 0.91); // 拍下去的那一下（動畫 76% ≈ 0.91 秒）
+    sfx('stamp', 1.4); // 蓋章（1.3 秒開始落下，0.1 秒後壓到紙）
   }
 
   // ---------- 音效（B）：用程式產生的古早味電子音，沒有版權問題 ----------
@@ -1393,6 +1409,7 @@
     siren: (a, t) => { for (let i = 0; i < 4; i++) tone(a, t + i * 0.25, i % 2 ? 660 : 880, 0.24, 'square', 0.05); }, // 警笛
     flutter: (a, t) => { for (let i = 0; i < 4; i++) noise(a, t + i * 0.2, 0.12, 0.05, 1800 + (i % 2) * 900); }, // 報紙飄下來：沙沙
     paper: (a, t) => { noise(a, t, 0.18, 0.45, 2200); tone(a, t, 140, 0.16, 'square', 0.12, 60); }, // 報紙拍下去：啪！
+    stamp: (a, t) => { tone(a, t, 110, 0.1, 'square', 0.14, 45); noise(a, t, 0.05, 0.3, 700); }, // 蓋章：咚
   };
   let hitPitch = 1;
   function sfx(name, delay = 0) {

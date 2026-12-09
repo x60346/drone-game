@@ -1039,7 +1039,8 @@ test('12-09 夜晚的新東西黃昏先零散出現：每種都有，但都比�
           if (p.group) continue;
           if (p.move === 'ride') n.biker++;
           else if (p.look === 3 && p.face === 1) n.pair++; // 兩個一起的：左邊那個面向右（對著同伴）
-          else if (p.look === 3) n.youth++;
+          else if (p.look === 3 && p.move === 'weave') n.youth++; // 自己一個人走 S 型的（兩個一起的右邊那個不算）
+          else if (p.look === 3) continue;
           else n.lone++;
         }
         for (const p of s.walkers) if (!seen.has(p)) seen.add(p), p.kind === 'jogger' && n.jogger++;
@@ -1129,11 +1130,35 @@ test('N4 夜鷺：站著撞不到；走到畫面中間附近，旁邊的路人�
   assert.equal(G.obstacleRects(o).length, 1, '飛起來會撞');
 });
 
-test('12-09 夜鷺看得到：最快捲動時，從走進畫面到飛起來至少 1.5 秒', () => {
-  const N = C.nheron;
-  const stand = (W + 4 - N.shoutX[1]) / (C.baseScroll * C.maxSpeedMul);
-  assert.ok(stand + N.takeoff >= 1.5, `只有 ${(stand + N.takeoff).toFixed(2)} 秒`);
-  assert.ok(N.shoutX[0] > 24, '不會在畫面最左邊才喊');
+test('12-09 夜鷺看得到：最快捲動時，站著被喊至少 1 秒、在畫面裡飛起來、飛的樣子至少看得到 2 秒', () => {
+  for (const shoutX of C.nheron.shoutX) {
+    const s = quiet();
+    s.time = 80; // 夜晚、捲動最快
+    s.hp = 1e9;
+    const o = { type: 'nheron', state: 'stand', x: W + 4, y: GROUND_Y - C.nheron.standH + 2, age: 0, shoutX };
+    s.obstacles.push(o);
+    let stand = 0;
+    let fly = 0;
+    let takeoffX = null;
+    for (let i = 0; i < 6 / DT && !o.dead && s.mode === 'play'; i++) {
+      s.inv = 1e9;
+      G.step(s, idle());
+      const on = o.x < W && o.x + C.nheron.w > 0 && o.y + C.nheron.h > 0;
+      if (o.state === 'fly' && takeoffX === null) takeoffX = o.x;
+      if (on && o.state !== 'fly') stand += DT;
+      if (on && o.state === 'fly') fly += DT;
+    }
+    assert.ok(takeoffX !== null && takeoffX > 0, `x ${shoutX}：在畫面裡飛起來（${takeoffX}）`);
+    assert.ok(stand >= 1, `x ${shoutX}：站著只看得到 ${stand.toFixed(2)} 秒`);
+    assert.ok(fly >= 2, `x ${shoutX}：飛只看得到 ${fly.toFixed(2)} 秒`);
+  }
+  // 旁邊有障礙物、拖到太左邊：起飛時已經捲出畫面，就不喊了
+  const s = quiet();
+  s.time = 80;
+  const o = { type: 'nheron', state: 'stand', x: 60, y: GROUND_Y - C.nheron.standH + 2, age: 0, shoutX: 175 };
+  s.obstacles.push(o);
+  G.step(s, idle());
+  assert.equal(o.state, 'stand', '0.6 秒後已經在畫面外，不喊');
 });
 
 test('8+9 飆車族（夜晚）騎機車從後面衝上來、邊騎邊抽菸，可以噴；不停紅燈', () => {

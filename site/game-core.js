@@ -63,8 +63,9 @@
     // 第三階段（N、R）
     phase: { dusk: 30, night: 60, blend: 5 }, // N1：幾秒開始轉黃昏、夜晚，用幾秒慢慢變色（12-08：30 秒就換階段）
     // N4（12-08）：夜鷺。站在路邊像企鵝，路人喊「企鵝！」之後起飛，飛起來才會撞到無人機
-    nheron: { w: 14, h: 6, standW: 12, standH: 13, shoutX: [90, 140], takeoff: 1, // 12-09 試玩：夜晚捲很快，原本站不到半秒就飛走，來不及看
-      rise: 45, drift: 40, clear: 4 }, // 飛起來後在畫面上斜斜往左上飛（不跟著地面捲走）,
+    // 12-09 試玩：原本站不到半秒就飛走；改成 x 90～140、1 秒後，又變成還沒飛就捲出畫面。
+    // 第二版：x 130～175 喊、0.6 秒後飛；飛起來往右上飛（drift 負的＝往右），在畫面上看得久
+    nheron: { w: 14, h: 6, standW: 12, standH: 13, shoutX: [130, 175], takeoff: 0.6, rise: 45, drift: -20, clear: 4 },
     deliverySpeed: 200, // 外送機車（12-08）：從後面（左邊）騎上來，比捲動最快時還快
     preview: 0.25, // 12-09：黃昏有時先出現夜晚的鹹酥雞攤、火鍋（抽菸的人仍在好噴的位置），晚上才不會突然看不懂
     bikerSpeed: 190, // 8+9 飆車族（12-08）：也從後面衝上來，比外送慢一點，才噴得到
@@ -664,7 +665,7 @@
     o.age += DT;
     o.x -= (o.state === 'fly' ? N.drift : scroll) * DT;
     if (o.state === 'stand') {
-      if (o.x < o.shoutX && o.x > 24) { // 太左邊就不喊了（玩家看不到）
+      if (o.x < o.shoutX && o.x - scroll * N.takeoff > 10) { // 起飛時已經捲出畫面就不喊了（玩家看不到）
         // 旁邊有紅綠燈、樹、吊車、招牌時先不飛，免得一起把路堵住（O4）
         const crowded = s.obstacles.some((q) => OBSTACLE_TYPES.includes(q.type) &&
           obstacleRects(q).some((r) => r.x < o.x + N.w + N.clear && o.x - N.clear < r.x + r.w));
