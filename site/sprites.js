@@ -282,18 +282,6 @@
     return (passerbyCache[key] = sprite(top.concat(feet).map((r) => r.replace(/Q/g, q))));
   }
 
-  // 工地師傅蹲著抽（P3，10×14）：上半身照舊，腳換成蹲姿
-  const SQUAT_LEGS = ['..jjjjjjj.', '.jjjjjjjj.', '.jj...jj..', 'ccc..ccc..'];
-  let squatSprite = null;
-  let squatNoCig = null;
-  function squatter(noCig) {
-    const top = (rows) => rows.slice(0, 10);
-    if (!squatSprite) {
-      squatSprite = sprite(top(person('worker', 'stand').rows).concat(SQUAT_LEGS));
-      squatNoCig = sprite(top(person('worker', 'stand', true).rows).concat(SQUAT_LEGS));
-    }
-    return noCig ? squatNoCig : squatSprite;
-  }
 
   // 狗（9×6）：走路兩張、低頭聞一張
   const DOG = {
@@ -1070,12 +1058,13 @@
     '.kkk.kkk..',
   ]);
   // 玩家：坐在電腦前，嚇到轉過頭（面向左），手上拿著遙控器
+  // 12-09 試玩：原本刺刺短髮像男生；黃色連帽衣怪怪的 → 改成蓬蓬的香菇頭（齊瀏海、到耳朵），不像典型男生、也不像長髮女生
   const GAMER = sprite([
-    '.k..k.k...',
     '..kkkkkk..',
     '.kkkkkkkk.',
-    '..kwswsk..',
-    '..ssssss..',
+    'kkkkkkkkkk',
+    '.kkwswskk.',
+    '.kssssssk.',
     '...srrs...',
     '...srrs...',
     '....ss....',
@@ -1091,10 +1080,10 @@
     '.kkkkkk...',
     'kkkkkkkk..',
     'kkkkkkkkk.',
-    'kkkkksss..',
-    'kkkksses..',
-    '.kkkssss..',
-    '...ssss...',
+    'kkkkkkkss.',
+    'kkkkksses.',
+    'kkkkssss..',
+    '.kkssss...',
     '....ss....',
     '..oooooo..',
     '.oooooooo.',
@@ -1105,7 +1094,7 @@
 
   const api = {
     THEMES, COLORS, DRONE, PEOPLE, BIRDS, WALKER, STOPPER, ANGRY, SIGN_TEXTS, SIGN_STYLES,
-    drawSprite, person, passerby, squatter, DOG, CHESS_TABLE, BUS_STOP, RING, NHERON, delivery, biker, drawStall, HOTPOT_TABLE, setOutline, mixTheme, setAmbient, loadFont, drawVerticalText, signSize, drawSignBoard,
+    drawSprite, person, passerby, DOG, CHESS_TABLE, BUS_STOP, RING, NHERON, delivery, biker, drawStall, HOTPOT_TABLE, setOutline, mixTheme, setAmbient, loadFont, drawVerticalText, signSize, drawSignBoard,
     drawStreet, drawSignal, drawTree, drawCrane, drawSignBuilding, drawSignColumn, drawCoo, drawScooter, drawMailbox, draw101, shade, BROKEN_DRONE, POLICE, GAMER, GAMER_PLAY,
   };
   root.Sprites = api;

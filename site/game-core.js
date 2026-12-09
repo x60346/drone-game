@@ -53,7 +53,6 @@
     // 第二階段（P1～P4）
     penalty: 50, // P1：噴到不抽菸的路人扣幾分（最低 0 分）
     ring: { w: 8, h: 6, rise: 30, first: [0.3, 0.9], every: [1.6, 2.4], retry: 0.3, top: 40 }, // P2：煙圈大小、往上飄的速度、進畫面後多久吐第一個、之後多久吐一次、被擋住時多久再試、飄到多高散掉
-    squatH: 14, // 蹲著抽菸的工地師傅比較矮
     seatH: 14, // 坐著下棋的阿公
     phone: { every: [3, 5], stop: 1.2 }, // 上班族走一走停下來看手機
     sniff: { every: [3, 5], stop: 1.5 }, // 狗走一走停下來聞
@@ -68,7 +67,8 @@
     nheron: { w: 14, h: 6, standW: 12, standH: 13, shoutX: [130, 175], takeoff: 0.6, rise: 45, drift: -20, clear: 4 },
     deliverySpeed: 200, // 外送機車（12-08）：從後面（左邊）騎上來，比捲動最快時還快
     preview: 0.25, // 12-09：黃昏有時先出現夜晚的鹹酥雞攤、火鍋（抽菸的人仍在好噴的位置），晚上才不會突然看不懂
-    bikerSpeed: 190, // 8+9 飆車族（12-08）：也從後面衝上來，比外送慢一點，才噴得到
+    bikerSpeed: 30, // 8+9 飆車族：12-09 試玩改成從前面（右邊）迎面騎過來；再加上捲動，衝得比路人快很多，但還來得及噴
+    poleGap: 60, // 12-09：樹幹、燈桿左右各 60 以內只能有一邊有抽菸的人（噴一個、躲過、再噴另一個來不及）
     jogSpeed: 45, // 夜跑的人跑步速度（走路是 12）
     // 第四階段（E）：遊戲會結束
     clearAt: 90, // E1：撐到第 90 秒（夜晚結束）就通關（12-08：原本 180，縮短一半）
@@ -310,12 +310,12 @@
   const between = (r, [lo, hi]) => lo + r() * (hi - lo);
 
   // 抽菸的人。每一種外型有自己的動作（P3）：
-  // 0 上班族：邊走邊滑手機，會停下來看；1 工地師傅：蹲著抽；2 藍白拖阿伯：站著吐煙圈；3 騎樓下的年輕人：走 S 型
-  const SMOKER_MOVES = ['walk', 'stand', 'stand', 'weave', 'ride']; // 4：8+9 飆車族（夜晚，騎改裝機車從後面衝上來）
+  // 0 上班族：邊走邊滑手機，會停下來看；1 工地師傅（12-09 拿掉，不再出現）；2 藍白拖阿伯：站著吐煙圈；3 騎樓下的年輕人：走 S 型
+  const SMOKER_MOVES = ['walk', 'stand', 'stand', 'weave', 'ride']; // 4：8+9 飆車族（夜晚，騎改裝機車從前面迎面衝過來）
   function addSmoker(s, look, x, lane, opts = {}) {
     const r = s.random;
     const move = opts.move || SMOKER_MOVES[look];
-    const h = look === 1 ? C.squatH : look === 4 ? 14 : C.smokerH;
+    const h = look === 4 ? 14 : C.smokerH;
     const p = {
       kind: 'smoker', x, y: LANES[lane] - h, h, lane, move, look,
       w: look === 4 ? 16 : undefined,
@@ -328,6 +328,10 @@
       ringIn: between(r, C.ring.first), // 進到畫面裡才開始倒數
     };
     s.smokers.push(p);
+    // 12-09：記下出現的位置（飆車族往左衝，往前多算一段），給樹、紅綠燈兩邊不同時有人的規則用
+    const g = s.scrollX + x;
+    (s.marks || (s.marks = [])).push({ a: g - (move === 'ride' ? 60 : 0), b: g + (p.w || 8) });
+    s.marks = s.marks.filter((m) => m.b > s.scrollX - 120);
     return p;
   }
 
@@ -360,8 +364,9 @@
     dusk: [['lone', 0.39], ['students', 0.24], ['dog', 0.08], ['bus', 0.16], ['delivery', 0.04], ['biker', 0.03], ['jogger', 0.03], ['pair', 0.03]],
     night: [['lone', 0.36], ['pair', 0.12], ['biker', 0.1], ['jogger', 0.14], ['dog', 0.06], ['bus', 0.14], ['delivery', 0.04]], // 夜晚的 bus 是鹹酥雞攤
   };
-  // 樣子：0 上班族、1 工地師傅、2 藍白拖阿伯、3 騎樓下的年輕人（只在夜晚）
-  const LONE_LOOKS = { day: [0, 1, 2], dusk: [0, 0, 0, 2, 2, 2, 1, 3], night: [3, 3, 0, 2] };
+  // 樣子：0 上班族、1（工地師傅，已拿掉）、2 藍白拖阿伯、3 騎樓下的年輕人（只在夜晚）
+  // 12-09 試玩：工地師傅拿掉（原本為了難度做的，但實際沒什麼差別），1 號不再出現
+  const LONE_LOOKS = { day: [0, 2], dusk: [0, 0, 0, 2, 2, 2, 3], night: [3, 3, 0, 2] };
   function pick(r, table) {
     let k = r();
     for (const [name, w] of table) {
@@ -371,11 +376,53 @@
     return table[table.length - 1][0];
   }
 
+  // 12-09 試玩：樹下、紅綠燈下不要兩邊同時有抽菸的人——玩家要噴一個、躲過樹或燈、再噴另一個，來不及。
+  // 樹幹、燈桿（x＋2）左右各 C.poleGap 以內，只能有一邊有還在抽菸的人。
+  const POLES = ['tree', 'light'];
+  const POLE_NEAR = 12; // 離樹幹、燈桿這麼近就算兩邊都有（人會邊走邊偏）
+  // 用「抽菸的人出現時在街上的位置」（s.marks，街道座標＝捲動距離＋畫面 x）來看，不看現在有沒有被噴到：
+  // 同一個 seed 不管玩家怎麼玩，出現的人和障礙物都一樣（固定關卡）
+  const smokingSides = (s, px) => {
+    const g = s.scrollX + px;
+    let left = false;
+    let right = false;
+    for (const m of s.marks || []) {
+      if (m.b < g - POLE_NEAR) left = left || g - m.b < C.poleGap;
+      else if (m.a > g + POLE_NEAR) right = right || m.a - g < C.poleGap;
+      else left = right = true; // 就在樹幹、燈桿旁邊（走一走就會到另一邊；往左衝的飆車族也算）
+    }
+    return { left, right };
+  };
+  const poleBothSides = (s, px) => {
+    const k = smokingSides(s, px);
+    return k.left && k.right;
+  };
+  // 新的抽菸的人會站在 a～b：會不會和某根樹幹／燈桿另一邊的人撞在一起
+  // two：新出現的是兩個抽菸的人站在一起（騎樓的兩個年輕人），不能一個在樹幹、燈桿這邊、一個在那邊
+  function poleClash(s, a, b, two) {
+    for (const o of s.obstacles) {
+      if (!POLES.includes(o.type)) continue;
+      const px = o.x + 2;
+      if (b < px - C.poleGap || a > px + C.poleGap) continue;
+      if (two && a - POLE_NEAR < px && b + POLE_NEAR > px) return true;
+      const k = smokingSides(s, px);
+      if ((b + POLE_NEAR > px && k.left) || (a - POLE_NEAR < px && k.right)) return true;
+    }
+    return false;
+  }
+  // 每一種場景裡抽菸的人會在哪裡（相對於生出來的位置 W＋4）；飆車族往左衝得快，往前多算一段
+  const SMOKER_SPAN = { lone: [0, 8], biker: [-60, 16], pair: [0, 20, true], bus: [0, 80] };
+
   // 下一批人：一個抽菸的人，或一個場景（P4）
   function spawnSmoker(s) {
     const r = s.random;
     const phase = phaseAt(s.time);
     const scene = pick(r, SCENES[phase]);
+    const span = SMOKER_SPAN[scene];
+    if (span && poleClash(s, W + 4 + span[0], W + 4 + span[1], span[2])) {
+      s.nextSmokerAt = s.scrollX + 16; // 等樹、紅綠燈另一邊的人過去再放
+      return;
+    }
     let width = 0;
     if (scene === 'lone') {
       const looks = LONE_LOOKS[phase];
@@ -388,8 +435,8 @@
       for (let i = 0; i < n; i++) addWalker(s, 'student', W + 4 + i * 11, i % 2 ? lane - 1 : lane, { walk });
       width = n * 11;
     } else if (scene === 'biker') {
-      // 夜晚：8+9 飆車族騎改裝機車，邊騎邊抽菸，從後面衝上來（12-08）
-      addSmoker(s, 4, -18, 2, { move: 'ride', walk: 1 });
+      // 夜晚：8+9 飆車族騎改裝機車，邊騎邊抽菸，從前面（右邊）迎面衝過來（12-09，原本從後面）
+      addSmoker(s, 4, W + 4, 2, { move: 'ride', walk: -1 });
     } else if (scene === 'delivery') {
       // 外送機車：從後面（畫面左邊外面）騎上來，穿過人群。綠色或粉紅色，不畫品牌（12-08）
       addWalker(s, 'delivery', -22, 2, { walk: 1 }).look = r() < 0.5 ? 0 : 1;
@@ -440,22 +487,29 @@
     const group = ++s.groups;
     addWalker(s, 'chess', at(7, 8), 1, { face: face(1), group });
     addWalker(s, 'chess', at(28, 8), 1, { face: face(-1), group });
-    // 看棋的人是蹲著的工地師傅：藍白拖阿伯在樹旁邊不能吐煙圈（O4），放他在這裡會一直不吐（12-07 試玩）
+    // 看棋的人是站著的上班族（12-09 工地師傅拿掉）：藍白拖阿伯在樹旁邊不能吐煙圈（O4），放他在這裡會一直不吐（12-07 試玩）
     // 火鍋（夜晚）：抽菸的人蹲在最右邊，才不會擋住鍋子（也是最難噴的位置）
     // 黃昏的火鍋在樹左邊：抽菸的人蹲在最左邊（離樹最遠，好噴）
-    addSmoker(s, 1, hotpot ? at(36, 8) : at(18, 8), 0, { move: 'stand', group });
+    addSmoker(s, 0, hotpot ? at(36, 8) : at(18, 8), 0, { move: 'stand', group });
   }
 
   function spawnObstacle(s) {
     const r = s.random;
     const type = OBSTACLE_TYPES[Math.min(3, Math.floor(r() * 4))];
     const o = { ...makeObstacle(type, r), x: W + 14, age: r() * 6 };
+    if (POLES.includes(type) && poleBothSides(s, o.x + 2)) {
+      // 12-09：樹、紅綠燈會落在兩個抽菸的人中間 → 晚一點再放
+      s.nextObstacleAt = s.scrollX + 16;
+      return;
+    }
     s.obstacles.push(o);
     const phase = phaseAt(s.time);
     let shift = 0;
-    if (type === 'tree' && phase !== 'day' && r() < 0.4) {
+    const side = phase === 'dusk' ? 'left' : 'right';
+    // 12-09：另一邊已經有抽菸的人時不下棋（看棋的人也是目標）
+    const chessOk = () => !poleClash(s, side === 'left' ? o.x + CHESS_LEFT_SHIFT - 22 : o.x + 18, side === 'left' ? o.x + CHESS_LEFT_SHIFT - 14 : o.x + 44); // 看棋的人站的地方
+    if (type === 'tree' && phase !== 'day' && r() < 0.4 && chessOk()) {
       // 白天沒有；黃昏在樹的左邊下棋、夜晚在右邊圍爐吃火鍋
-      const side = phase === 'dusk' ? 'left' : 'right';
       if (side === 'left') {
         shift = CHESS_LEFT_SHIFT;
         o.x += shift;

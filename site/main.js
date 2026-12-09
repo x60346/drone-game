@@ -474,11 +474,9 @@
     const pose = (p.move === 'stand' || p.waiting) && !fleeing ? 'stand' : Math.floor(p.age * (fleeing ? 8 : 4)) % 2 ? 'walkA' : 'walkB';
     const flip = fleeing || p.walk > 0 || p.face > 0; // 預設面向左；往右走、面向右站、跑走時轉身
     const h = p.h || C.smokerH;
-    const squat = h < C.smokerH; // 工地師傅蹲著抽（跑走時站起來）
     if (!fleeing) shadow(p.x, p.y + h);
     ctx.globalAlpha = fleeing ? 0.4 : 1; // T2、T3：打過的人半透明
-    if (squat && !fleeing) S.drawSprite(ctx, S.squatter(false), p.x - 1, p.y, { flip, outline: true });
-    else S.drawSprite(ctx, S.person(LOOKS[p.look], pose, fleeing), p.x - 1, p.y + h - C.smokerH, { flip, outline: !fleeing }); // 跑走時手上沒有菸
+    S.drawSprite(ctx, S.person(LOOKS[p.look], pose, fleeing), p.x - 1, p.y + h - C.smokerH, { flip, outline: !fleeing }); // 跑走時手上沒有菸
     ctx.globalAlpha = 1;
     if (!fleeing && p.phone > 0) {
       // 上班族停下來滑手機：手機貼在臉前，螢幕亮亮的
@@ -919,29 +917,29 @@
         const dx = i - 5;
         const dy = j - 5;
         const d = Math.hypot(dx, dy);
-        const ray = (dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy)) && d >= 4 && d <= 5.7; // 每道光芒 2 格（斜的也有）
-        if (d <= 2.9) rect(x + i, y + j, 1, 1, d <= 1.5 && dx <= 0 && dy <= 0 ? '#fff4b0' : '#f8c830');
-        else if (d <= 3.9) rect(x + i, y + j, 1, 1, '#202030');
+        const ray = (dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy)) && d >= 4.6 && d <= 5.7; // 12-09：太陽臉加大、光芒短一點，和加粗的菸蒂看起來一樣大
+        if (d <= 3.2) rect(x + i, y + j, 1, 1, d <= 1.8 && dx <= 0 && dy <= 0 ? '#fff4b0' : '#f8c830');
+        else if (d <= 4.2) rect(x + i, y + j, 1, 1, '#202030');
         else if (ray) rect(x + i, y + j, 1, 1, '#f8d848');
       }
     }
   }
   // 冒煙的菸蒂（12-09 試玩：街上沒有工廠，改成菸蒂）：橘色濾嘴＋一小段白色菸紙＋紅色菸頭，上面飄一縷彎彎的灰煙。11 格高
   function drawButt(x, y) {
+    // 12-09 試玩：和太陽一樣 11 格，但看起來比較小 → 菸身加粗（3 格）、煙從燒著的那端（右邊紅色）彎彎地往上飄；煙 5 格＋菸身 5 格
     const rows = [
-      '.........s..',
-      '........s.s.',
-      '.........s..',
-      '........s...',
-      '.......s.s..',
-      '........s...',
-      '.......s....',
-      '.kkkkkkkkkk.',
-      '.kfFfFwwwrk.',
-      '.kFfFfwwwok.',
-      '.kkkkkkkkkk.',
+      '.......sS..',
+      '........sS.',
+      '.......sS..',
+      '........sS.',
+      '.........s.',
+      'kkkkkkkkkkk',
+      'kfFfFwwwwrk',
+      'kFfFfwwwwok',
+      'kfFfFwwwwrk',
+      'kkkkkkkkkkk',
     ];
-    const col = { k: '#202030', s: '#7c7c86', f: '#e0a050', F: '#b87030', w: '#f4f0e4', r: '#f04828', o: '#f8a030' };
+    const col = { k: '#202030', s: '#e8e8ee', S: '#b0b0bc', f: '#e0a050', F: '#b87030', w: '#f4f0e4', r: '#f04828', o: '#f8a030' };
     rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(x + i, y + j, 1, 1, col[ch]); }));
   }
   function drawSmog(g) {
@@ -955,7 +953,7 @@
     const by = 5;
     // 12-09 試玩：笑臉、口罩臉太小看不出來 → 改成太陽（晴天）和冒煙的菸蒂（工廠也不對：街上沒有工廠）
     drawSun(bx - 13, by - 3); // 12-09 試玩：左右的圖要一樣大：太陽、菸蒂都是 11 格高
-    drawButt(bx + bw + 3, by - 3);
+    drawButt(bx + bw + 3, by - 4); // 12-09 試玩：菸蒂看起來比較低（by－3）、又太高（by－5）→ by－4
     rect(bx - 1, by - 1, bw + 2, 6, '#202030');
     rect(bx, by, bw, 4, '#5a8a5a'); // 空的部分：乾淨的綠
     const fill = Math.round(bw * k);
@@ -984,40 +982,31 @@
   // 現在的武器（12-09 使用者要的）：血量右邊，圖示＋名字。目前只有水槍，之後加武器就加在 WEAPONS
   // k 外框、y 槍身亮面、o 槍身、b 水箱、w 水箱反光
   const WEAPONS = {
-    water: { name: '水槍', icon: ['....kkkkkk.....', '....kbbbwk.....', '....kbbbbk.....', 'kkkkkkkkkkkkkk.', 'kyyyyyyyyyyyyyk', 'koooooooooooook', 'kkkoooookkkkkk.', '..kooookk......', '..kooook.k.....', '..kooookkk.....', '..kkkkkk.......'] }, // 12-09 試玩：圖和字一樣大（都是 11 格高）
+    // 12-09 試玩：圖和字都縮到和愛心差不多小（愛心 7×6）：槍 11×7（後面藍色水箱、往右的槍管、往後斜的握把）、字 7 格高（手畫的點陣字）
+    water: { name: '水槍', icon: ['.kkk.......', 'kkbkkkkkkk.', 'kyyyyyyyykk', 'koooooookk.', 'kkookkkk...', 'kook.......', 'kkk........'] },
   };
   const WEAPON_COL = { k: '#202030', y: '#f8c060', o: '#e07828', b: '#58a8f0', w: '#d8f4ff' };
   let weapon = 'water';
   function drawWeapon() {
     const w = WEAPONS[weapon];
-    w.icon.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(34 + i, 2 + j, 1, 1, WEAPON_COL[ch]); }));
-    pixelText(w.name, 51, 2, '#ffffff'); // 12-09 試玩：字撞到上方、糊糊的 → 改成一格一格的點陣字，字的頂端對齊 y
+    w.icon.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(34 + i, 3 + j, 1, 1, WEAPON_COL[ch]); }));
+    tinyText(w.name, 47, 2, '#ffffff'); // 和愛心同一排（愛心 y 4～9，字 9 格高、上下各多 2 格）
   }
-  // 清楚的點陣字：先用 12px 點陣字型畫在小畫布上，只留「有墨」的格子，再一格一格畫（外面描一圈深色）。
-  // 一般的 fillText 會有半透明的邊，放大後糊糊的。字型還沒載入時先不畫。
-  const pixelCache = {};
-  function pixelGlyphs(str) {
-    if (pixelCache[str]) return pixelCache[str];
-    if (!document.createElement || !document.fonts || !document.fonts.check('12px GamePixelTC')) return null;
-    const c = document.createElement('canvas');
-    c.width = str.length * 14 + 4;
-    c.height = 18;
-    const x = c.getContext('2d');
-    x.font = '12px GamePixelTC';
-    x.textBaseline = 'top';
-    x.fillStyle = '#000';
-    x.fillText(str, 2, 2);
-    const d = x.getImageData(0, 0, c.width, c.height).data;
+  // 小點陣字（9 格高）：字型縮小會糊掉，常用的幾個字手畫
+  const TINY = {
+    // 12-09 試玩：7 格高時「槍」少了筆畫（倉下面的口、尸的撇放不下）→ 改成 9 格高
+    水: ['...#...', '...#...', '...#..#', '##.#.#.', '..###..', '.#.#.#.', '#..#..#', '...#...', '..##...'],
+    槍: ['.#....#..', '.#...#.#.', '###.#####', '.##..###.', '##...#.#.', '.#...###.', '.#...####', '.#..#.#.#', '.#....###'], // 木＋倉（人、一、戶、尸的撇、口）
+  };
+  function tinyText(str, x, y, color) {
     const px = [];
-    for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) if (d[(j * c.width + i) * 4 + 3] > 110) px.push([i, j]);
-    const top = Math.min(...px.map((p) => p[1]));
-    const left = Math.min(...px.map((p) => p[0]));
-    pixelCache[str] = px.map(([i, j]) => [i - left, j - top]);
-    return pixelCache[str];
-  }
-  function pixelText(str, x, y, color) {
-    const px = pixelGlyphs(str);
-    if (!px) return;
+    let ox = 0;
+    for (const ch of str) {
+      const g = TINY[ch];
+      if (!g) continue;
+      g.forEach((row, j) => [...row].forEach((c, i) => { if (c === '#') px.push([ox + i, j]); }));
+      ox += g[0].length + 1;
+    }
     for (const [i, j] of px) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) rect(x + i + dx, y + j + dy, 1, 1, '#203048');
     for (const [i, j] of px) rect(x + i, y + j, 1, 1, color);
   }
@@ -1112,6 +1101,7 @@
     clear: {
       'ㄅ': { head: '神秘怪客\n造就無菸街道', sub: '凌晨街頭一片清新，一台無人機迎著朝陽飛去', cap: '本報記者凌晨攝於街頭' },
       'ㄆ': { head: '神秘無人機\n夜巡街頭', sub: '菸味少了一大半，民眾：不知道是誰，但謝謝你', cap: '本報記者凌晨攝於街頭' },
+      'ㄇ': { head: '神秘無人機\n出沒街頭', sub: '菸味淡了一點，抽菸的阿伯：剛剛是不是有下雨？', cap: '本報記者凌晨攝於街頭' }, // 12-09：ㄇ 也有自己的；路過留給 ㄈ 以下
       low: { head: '神秘無人機\n路過？', sub: '飛行軌跡很雀躍，但沒人知道它實際做了什麼', cap: '本報記者凌晨攝於街頭' },
     },
     busted: { head: '警察逮捕\n惡作劇慣犯', sub: '路人接連被淋成落湯雞，警方循線破門', cap: '警方破門瞬間' },
