@@ -139,6 +139,8 @@ const ALL_MUTANTS = [
   ['E5 報紙寫成功懲戒', 'main', "set('[data-hits]', `${g.stats.hit}／", "(() => {})('[data-hits]', `${g.stats.hit}／"],
   ['ㄅ級分 報紙蓋章', 'main', "set('[data-grade]', gradeFor(result(g)));", ''],
   ['12-09 印章只蓋字', 'main', "GRADES.find(([min]) => pct >= min)[1];", "GRADES.find(([min]) => pct >= min)[1] + '級分';"],
+  ['12-09 通關標題看級分', 'main', "if (ending.kind === 'clear') return ENDINGS.clear[gradeFor(pct)] || ENDINGS.clear.low;", "if (ending.kind === 'clear') return ENDINGS.clear['ㄅ'];"],
+  ['12-09 ㄇ以下是路過', 'main', "ENDINGS.clear[gradeFor(pct)] || ENDINGS.clear.low;", "ENDINGS.clear[gradeFor(pct)] || ENDINGS.clear['ㄆ'];"],
   ['ㄅ級分 門檻', 'main', "[[90, 'ㄅ'], [70, 'ㄆ'],", "[[95, 'ㄅ'], [70, 'ㄆ'],"],
   ['E5 通關、被抓也存最高分', 'main', 'if (ev === \'crash\' || ev === \'clear\' || ev === \'busted\') {', 'if (ev === \'crash\') {'],
   ['E5 報紙拍下去後才能再玩', 'main', 'performance.now() - overShownAt > PAPER_LOCK', 'performance.now() - overShownAt > 0'],
