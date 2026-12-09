@@ -38,8 +38,8 @@ function tryShot(base, i, dx, dy, aimX, aimY) {
   const oops = s.stats.oops;
   const ox = dx + C.droneW / 2;
   const oy = dy + C.droneH - 2;
-  const len = Math.hypot(aimX - ox, aimY - oy) || 1;
-  s.waters.push({ x: ox, y: oy, vx: ((aimX - ox) / len) * C.waterSpeed, vy: ((aimY - oy) / len) * C.waterSpeed, ox, oy });
+  const v = G.launch(ox, oy, aimX, aimY); // 和遊戲一樣：辣椒醬會往下掉，角度照準心算
+  s.waters.push({ x: ox, y: oy, vx: v.vx, vy: v.vy, g: v.g, ox, oy });
   for (let k = 0; k < 90 && s.waters.length && s.mode === 'play'; k++) G.step(s, idle);
   return s.smokers[i] && s.smokers[i].state === 'fleeing' && s.stats.oops === oops;
 }
