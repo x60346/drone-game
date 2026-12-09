@@ -118,15 +118,15 @@
   .paper.fly { animation: fly 1.2s both; transform-origin: 50% 50%; }
   .paper.fly::before { animation: sheen 1.2s both; }
   @keyframes fly {
-    0% { transform: perspective(calc(var(--ps) * 400px)) translateY(-40%) rotate(0deg) rotateX(86deg) scale(.05); box-shadow: none; animation-timing-function: cubic-bezier(.4, 0, .7, .6); }
-    30% { transform: perspective(calc(var(--ps) * 400px)) translateY(-28%) rotate(1deg) rotateX(160deg) skewX(5deg) scale(.2); box-shadow: none; }
-    52% { transform: perspective(calc(var(--ps) * 400px)) translateY(-14%) rotate(3deg) rotateX(255deg) skewX(-6deg) scale(.5); box-shadow: none; }
-    68% { transform: perspective(calc(var(--ps) * 400px)) translateY(-3%) rotate(5deg) rotateX(328deg) skewX(4deg) skewY(-1deg) scale(.92); box-shadow: none; animation-timing-function: ease-in; }
-    76% { transform: perspective(calc(var(--ps) * 400px)) translateY(0) rotate(var(--tilt)) rotateX(360deg) scale(1.07); box-shadow: 0 0 0 rgba(0, 0, 0, .45); animation-timing-function: ease-out; }
+    0% { transform: perspective(calc(var(--ps) * 400px)) translateY(-40%) rotate(0deg) rotateX(86deg) scale(.05); animation-timing-function: cubic-bezier(.4, 0, .7, .6); }
+    30% { transform: perspective(calc(var(--ps) * 400px)) translateY(-28%) rotate(1deg) rotateX(160deg) skewX(5deg) scale(.2); }
+    52% { transform: perspective(calc(var(--ps) * 400px)) translateY(-14%) rotate(3deg) rotateX(255deg) skewX(-6deg) scale(.5); }
+    68% { transform: perspective(calc(var(--ps) * 400px)) translateY(-3%) rotate(5deg) rotateX(328deg) skewX(4deg) skewY(-1deg) scale(.92); animation-timing-function: ease-in; }
+    76% { transform: perspective(calc(var(--ps) * 400px)) translateY(0) rotate(var(--tilt)) rotateX(360deg) scale(1.07); animation-timing-function: ease-out; }
     82% { transform: perspective(calc(var(--ps) * 400px)) translateY(0) rotate(var(--tilt)) rotateX(349deg) skewX(-1.5deg) scale(.97); }
     89% { transform: perspective(calc(var(--ps) * 400px)) translateY(0) rotate(var(--tilt)) rotateX(365deg) skewX(.8deg) scale(1.015); }
     95% { transform: perspective(calc(var(--ps) * 400px)) translateY(0) rotate(var(--tilt)) rotateX(358.5deg) scale(.995); }
-    100% { transform: perspective(calc(var(--ps) * 400px)) translateY(0) rotate(var(--tilt)) rotateX(360deg) scale(1); box-shadow: calc(var(--ps) * 3px) calc(var(--ps) * 4px) 0 rgba(0, 0, 0, .45); }
+    100% { transform: perspective(calc(var(--ps) * 400px)) translateY(0) rotate(var(--tilt)) rotateX(360deg) scale(1); }
   }
   @keyframes sheen {
     0%, 20% { opacity: 0; background-position: 0 0; }
@@ -136,85 +136,105 @@
     92% { opacity: .3; background-position: 0 90%; }
     100% { opacity: 0; background-position: 0 100%; }
   }
-  .mast { display: flex; align-items: baseline; justify-content: space-between; border-bottom: calc(var(--ps) * 2px) double #1c1c1c; padding-bottom: calc(var(--ps) * 1px); }
-  .mast b { font-weight: normal; font-size: calc(var(--ps) * 16px); letter-spacing: calc(var(--ps) * 2px); white-space: nowrap; }
-  .mast span { font-size: calc(var(--ps) * 6px); white-space: nowrap; }
-  .cols { display: flex; gap: calc(var(--ps) * 5px); margin-top: calc(var(--ps) * 3px); }
-  .paper figure { margin: 0; flex: none; }
-  #photo { display: block; width: calc(var(--ps) * 104px); height: calc(var(--ps) * 78px); image-rendering: pixelated; filter: sepia(.3) contrast(1.05); border: calc(var(--ps) * 1px) solid #1c1c1c; }
-  .paper figcaption { font-size: calc(var(--ps) * 6px); color: #555; margin-top: calc(var(--ps) * 1px); }
+  /* 12-09 試玩：報紙要配合遊戲的「精緻的可愛」日系點陣畫風——不粗獷、不唯美夢幻、不太女性向。
+     共通：奶油白紙、可可色字（不用純黑）、小圓角、1 格硬邊的線、整齊的小標籤；點綴番茄紅、芥末黃、青綠、深藍；頭版、號外加點陣小星星 */
+  .paper { --ink: #4a3a34; --u: calc(var(--ps) * 1px); --red: #d8503a; --mustard: #e8b830; --teal: #3a9a8a; --navy: #2f4a78;
+    color: var(--ink); background: #fbf6ea; border-radius: calc(var(--u) * 2); box-shadow: calc(var(--u) * 3) calc(var(--u) * 3) 0 rgba(40, 30, 40, .4); }
+  .mast { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 3); padding-bottom: calc(var(--u) * 2);
+    border-bottom: var(--u) solid var(--ink); box-shadow: 0 calc(var(--u) * 2) 0 #fbf6ea, 0 calc(var(--u) * 3) 0 var(--ink); margin-bottom: calc(var(--u) * 3); }
+  .mast b { font-weight: normal; font-size: calc(var(--u) * 15); letter-spacing: calc(var(--u) * 2); white-space: nowrap; }
+  .mast span { font-size: calc(var(--u) * 6); white-space: nowrap; color: #8a7a70; }
+  .cols { display: flex; gap: calc(var(--u) * 5); margin-top: calc(var(--u) * 3); }
+  .paper figure { margin: 0; flex: none; position: relative; }
+  #photo { display: block; width: calc(var(--u) * 104); height: calc(var(--u) * 78); image-rendering: pixelated; filter: saturate(1.05);
+    border: calc(var(--u) * 2) solid #fff; box-shadow: 0 0 0 var(--u) var(--ink); box-sizing: content-box; }
+  .paper figcaption { font-size: calc(var(--u) * 6); color: #8a7a70; margin-top: calc(var(--u) * 2); }
   .story { flex: 1; min-width: 0; }
-  .story h3 { margin: 0; font-weight: normal; font-size: calc(var(--ps) * 11px * var(--hs, 1)); line-height: 1.15; white-space: pre-line; }
-  .story .sub { margin: calc(var(--ps) * 2px) 0; font-size: calc(var(--ps) * 6px); line-height: 1.3; color: #444; }
-  .stats { display: grid; grid-template-columns: auto 1fr; gap: 0 calc(var(--ps) * 4px); margin: calc(var(--ps) * 3px) 0 0; font-size: calc(var(--ps) * 7px); border-top: calc(var(--ps) * 1px) solid #1c1c1c; padding-top: calc(var(--ps) * 2px); }
-  .stats dt { color: #555; }
+  .story h3 { margin: 0; font-weight: normal; font-size: calc(var(--u) * 11 * var(--hs, 1)); line-height: 1.2; white-space: pre-line; }
+  .story .sub { margin: calc(var(--u) * 2) 0; font-size: calc(var(--u) * 6); line-height: 1.35; color: #7a6a62; }
+  .stats { display: grid; grid-template-columns: auto 1fr; gap: 0 calc(var(--u) * 4); margin: calc(var(--u) * 3) 0 0; font-size: calc(var(--u) * 7);
+    border-top: var(--u) dashed #c8b8a8; padding-top: calc(var(--u) * 2); }
+  .stats dt { color: #8a7a70; }
   .stats dd { margin: 0; }
-  .stats .new { font-style: normal; color: #fff; background: #d02828; padding: 0 calc(var(--ps) * 2px); margin-left: calc(var(--ps) * 3px); }
-  /* B：分數決定登在哪一版（頭版標題大、地方版標題小） */
-  .mast .page { font-style: normal; font-size: calc(var(--ps) * 7px); padding: 0 calc(var(--ps) * 2px); border: calc(var(--ps) * 1px) solid #1c1c1c; white-space: nowrap; }
-  /* 12-08：四個版一眼看得出差別
-     地方版：泛黃的舊紙、黑白照片、標題小，下面擠著分類廣告
-     社會版：一般
-     頭版：報頭反白（黑底白字）、標題大、底下粗黑線
-     號外：紅框、紅報頭、紅色大標題 */
-  .paper .ads { display: none; margin: calc(var(--ps) * 2px) 0 0; border-top: calc(var(--ps) * 1px) dashed #888; padding-top: calc(var(--ps) * 1px); font-size: calc(var(--ps) * 6px); color: #666; white-space: nowrap; overflow: hidden; }
-  .paper[data-tier=local] { --hs: .72; background: #ddd2b4; }
+  .stats .new { font-style: normal; color: #fff; background: var(--red); padding: 0 calc(var(--u) * 3); margin-left: calc(var(--u) * 3); border-radius: calc(var(--u) * 2); }
+  /* 版名標籤：小圓角的小牌子 */
+  .mast .page { font-style: normal; font-size: calc(var(--u) * 7); padding: 0 calc(var(--u) * 3); border-radius: calc(var(--u) * 2); white-space: nowrap;
+    background: var(--teal); color: #fff; border: none; }
+  .paper .goal { margin: calc(var(--u) * 2) 0 0; font-size: calc(var(--u) * 6); color: var(--ink); background: #f6e0a0; padding: 0 calc(var(--u) * 3);
+    display: inline-block; border-radius: calc(var(--u) * 2); }
+  /* 點陣小星星：一個 1 格的點，用陰影排出 5×5 的十字亮晶晶（顏色由 --c 決定），一閃一閃 */
+  .paper .cols::before, .paper .cols::after, .paper .mast::after { content: none; position: absolute; width: var(--u); height: var(--u); pointer-events: none; z-index: 3;
+    background: transparent; color: var(--c, #e8b830);
+    box-shadow: calc(var(--u) * 2) 0 0 currentColor, calc(var(--u) * 2) var(--u) 0 currentColor, 0 calc(var(--u) * 2) 0 currentColor, var(--u) calc(var(--u) * 2) 0 currentColor,
+      calc(var(--u) * 2) calc(var(--u) * 2) 0 #fff, calc(var(--u) * 3) calc(var(--u) * 2) 0 currentColor, calc(var(--u) * 4) calc(var(--u) * 2) 0 currentColor,
+      calc(var(--u) * 2) calc(var(--u) * 3) 0 currentColor, calc(var(--u) * 2) calc(var(--u) * 4) 0 currentColor;
+    animation: twinkle 1.2s steps(2) infinite; }
+  @keyframes twinkle { 0% { opacity: 1; } 100% { opacity: .3; } }
+
+  /* 地方版：放久的舊紙、照片褪色、標題小、下面擠著分類廣告 */
+  .paper .ads { display: none; margin: calc(var(--u) * 2) 0 0; border-top: var(--u) dashed #c8b49c; padding-top: var(--u); font-size: calc(var(--u) * 6); color: #9a8670; white-space: nowrap; overflow: hidden; }
+  .paper[data-tier=local] { --hs: .72; background: #efe4cc; }
   .paper[data-tier=local] .ads { display: block; }
-  .paper[data-tier=local] #photo { filter: grayscale(1) contrast(1.1); }
-  .paper[data-tier=local] .mast b { font-size: calc(var(--ps) * 12px); }
-  .paper[data-tier=local] .mast .page { color: #777; border-color: #999; }
-  /* 12-09 試玩：號外、頭版要有「很厲害」的感覺 */
-  /* 頭版：粗黑報頭＋雙線、紅色 A1、標題超大加粗、照片左上角「獨家」紅標籤；背後打一盞聚光燈 */
-  .paper[data-tier=front] { --hs: 1.32; }
-  .paper[data-tier=front] .mast { background: #1c1c1c; color: #f2ecdc; padding: calc(var(--ps) * 1px) calc(var(--ps) * 3px); border-bottom: none;
-    box-shadow: 0 calc(var(--ps) * 2px) 0 #f2ecdc, 0 calc(var(--ps) * 3px) 0 #1c1c1c; margin-bottom: calc(var(--ps) * 3px); }
-  .paper[data-tier=front] .mast b { font-size: calc(var(--ps) * 18px); letter-spacing: calc(var(--ps) * 3px); }
-  .paper[data-tier=front] .mast .page { background: #c81e1e; color: #fff; border-color: #c81e1e; font-size: calc(var(--ps) * 8px); }
-  .paper[data-tier=front] .story h3 { text-shadow: calc(var(--ps) * .6px) 0 0 currentColor; border-bottom: calc(var(--ps) * 2px) solid #1c1c1c; padding-bottom: calc(var(--ps) * 1px); }
+  .paper[data-tier=local] #photo { filter: grayscale(.9) sepia(.3); }
+  .paper[data-tier=local] .mast b { font-size: calc(var(--u) * 12); color: #7a6a5e; }
+  .paper[data-tier=local] .mast .page { background: #d8c8b0; color: #6a5a4e; }
+
+  /* 社會版：一般（細雙線報頭、青綠小牌子） */
+
+  /* 頭版：深藍報頭牌子、芥末黃「A1 頭版★」、標題大、底下深藍點點線；照片左上貼番茄紅「獨家」小貼紙；右邊一顆小星星 */
+  .paper[data-tier=front] { --hs: 1.2; }
+  .paper[data-tier=front] .mast { background: var(--navy); color: #fff; padding: calc(var(--u) * 2) calc(var(--u) * 4); border-radius: calc(var(--u) * 2); border-bottom: none;
+    box-shadow: 0 calc(var(--u) * 2) 0 #1c2e50; margin-bottom: calc(var(--u) * 4); position: relative; }
+  .paper[data-tier=front] .mast b { font-size: calc(var(--u) * 14); letter-spacing: var(--u); }
+  .paper[data-tier=front] .mast span { color: #d8e2f0; }
+  .paper[data-tier=front] .mast .page { background: var(--mustard); color: var(--navy); font-size: calc(var(--u) * 8); }
+  .paper[data-tier=front] .mast .page::after { content: " ★"; }
+  .paper[data-tier=front] .story h3 { padding-bottom: calc(var(--u) * 2); border-bottom: calc(var(--u) * 2) dotted var(--navy); }
   .paper[data-tier=front] figure::before, .paper[data-tier=extra] figure::before {
-    content: "獨家"; position: absolute; left: calc(var(--ps) * -3px); top: calc(var(--ps) * 4px); z-index: 1;
-    background: #c81e1e; color: #fff; font-size: calc(var(--ps) * 7px); padding: 0 calc(var(--ps) * 3px); box-shadow: calc(var(--ps) * 1px) calc(var(--ps) * 1px) 0 rgba(0, 0, 0, .4);
-  }
-  #over[data-tier=front]::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
-    background: radial-gradient(ellipse at 50% 48%, rgba(255, 240, 200, .32), rgba(255, 240, 200, 0) 62%); }
-  /* 號外：背後金光放射旋轉、紅黃雙外框、斜紋紅報頭、右上角黃色爆炸星「號外！」、超大紅標題加黃色螢光筆 */
-  .paper[data-tier=extra] { --hs: 1.32; background: #fbf6e6; outline: calc(var(--ps) * 3px) solid #d02828; outline-offset: calc(var(--ps) * -2px);
-    box-shadow: 0 0 0 calc(var(--ps) * 2px) #f8e040, calc(var(--ps) * 3px) calc(var(--ps) * 4px) 0 calc(var(--ps) * 2px) rgba(0, 0, 0, .45); }
-  .paper[data-tier=extra] .mast { background: repeating-linear-gradient(-45deg, #d02828 0 calc(var(--ps) * 4px), #b81616 calc(var(--ps) * 4px) calc(var(--ps) * 8px));
-    color: #fff; padding: calc(var(--ps) * 1px) calc(var(--ps) * 3px); border-bottom: none; margin-bottom: calc(var(--ps) * 3px); }
-  .paper[data-tier=extra] .mast b { font-size: calc(var(--ps) * 17px); letter-spacing: calc(var(--ps) * 2px); text-shadow: calc(var(--ps) * 1px) calc(var(--ps) * 1px) 0 #701010; }
-  .paper[data-tier=extra] .mast span { margin-right: calc(var(--ps) * 34px); }
-  .paper[data-tier=extra] .mast .page { position: absolute; right: calc(var(--ps) * 1px); top: calc(var(--ps) * -17px); z-index: 2;
-    width: calc(var(--ps) * 44px); height: calc(var(--ps) * 44px); padding: 0; border: none; display: grid; place-items: center;
-    background: #f8e040; color: #c01818; font-size: calc(var(--ps) * 10px);
-    clip-path: polygon(50% 0%, 59% 22%, 82% 10%, 76% 34%, 100% 38%, 80% 54%, 96% 74%, 72% 72%, 68% 96%, 52% 80%, 34% 98%, 30% 74%, 6% 80%, 20% 58%, 0% 42%, 22% 34%, 14% 10%, 38% 20%);
-    animation: burst .7s steps(2) infinite; }
-  @keyframes burst { 0% { transform: rotate(10deg) scale(1); } 100% { transform: rotate(16deg) scale(1.08); } }
-  .paper[data-tier=extra] .story h3 { color: #c01818; text-shadow: calc(var(--ps) * .6px) 0 0 currentColor; display: inline;
-    background: linear-gradient(transparent 58%, #f8e040 58%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-  .paper[data-tier=extra] #photo { border: calc(var(--ps) * 2px) solid #d02828; }
+    content: "獨家"; position: absolute; left: calc(var(--u) * -3); top: calc(var(--u) * 3); z-index: 1; transform: rotate(-6deg);
+    background: var(--red); color: #fff; font-size: calc(var(--u) * 7); padding: 0 calc(var(--u) * 3); border-radius: calc(var(--u) * 2);
+    border: var(--u) solid #fff; box-shadow: var(--u) var(--u) 0 rgba(40, 30, 40, .35); }
+  .paper[data-tier=front] .cols::after { content: ""; --c: var(--mustard); right: calc(var(--u) * 4); top: calc(var(--u) * 26); }
+
+  /* 號外：番茄紅＋奶油＋番茄紅的細雙框、番茄紅報頭牌子、右上角芥末黃圓徽章「號外！」輕輕跳、紅色大標題加淡黃螢光筆、
+     四周點陣星星一閃一閃；背後一格一格的淡淡小點（不再用旋轉光芒、爆炸星） */
+  .paper[data-tier=extra] { --hs: 1.2; box-shadow: 0 0 0 var(--u) var(--red), 0 0 0 calc(var(--u) * 2) #fbf6ea, 0 0 0 calc(var(--u) * 3) var(--red),
+    calc(var(--u) * 4) calc(var(--u) * 4) 0 calc(var(--u) * 3) rgba(40, 30, 40, .4); }
+  .paper[data-tier=extra] .mast { background: var(--red); color: #fff; padding: calc(var(--u) * 2) calc(var(--u) * 4); border-radius: calc(var(--u) * 2); border-bottom: none;
+    box-shadow: 0 calc(var(--u) * 2) 0 #a83828; margin-bottom: calc(var(--u) * 4); position: relative; }
+  .paper[data-tier=extra] .mast b { font-size: calc(var(--u) * 16); }
+  .paper[data-tier=extra] .mast span { color: #fbe8e0; margin-right: calc(var(--u) * 28); }
+  .paper[data-tier=extra] .mast .page { position: absolute; right: calc(var(--u) * -5); top: calc(var(--u) * -9); z-index: 2;
+    width: calc(var(--u) * 32); height: calc(var(--u) * 32); padding: 0; display: grid; place-items: center; border-radius: 50%;
+    background: var(--mustard); color: #fff; text-shadow: var(--u) var(--u) 0 #b88820; font-size: calc(var(--u) * 9); border: calc(var(--u) * 2) solid #fff;
+    box-shadow: 0 0 0 var(--u) var(--ink), var(--u) calc(var(--u) * 2) 0 var(--u) rgba(40, 30, 40, .35); transform: rotate(10deg);
+    animation: hop .6s steps(2) infinite; }
+  @keyframes hop { 0% { transform: rotate(10deg) translateY(0); } 100% { transform: rotate(10deg) translateY(calc(var(--u) * -2)); } }
+  .paper[data-tier=extra] .story h3 { color: var(--red); display: inline; background: linear-gradient(transparent 62%, #f8e4a0 62%);
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .paper[data-tier=extra] .mast::after { content: ""; --c: var(--mustard); left: calc(var(--u) * -5); top: calc(var(--u) * -6); }
+  .paper[data-tier=extra] .cols::before { content: ""; --c: var(--teal); left: calc(var(--u) * -7); bottom: calc(var(--u) * 12); animation-delay: .4s; }
+  .paper[data-tier=extra] .cols::after { content: ""; --c: var(--mustard); right: calc(var(--u) * -6); bottom: calc(var(--u) * -6); animation-delay: .8s; }
   #over { overflow: hidden; }
-  #over[data-tier=extra]::before { content: ""; position: absolute; inset: -60%; z-index: 0; pointer-events: none;
-    background: radial-gradient(circle at 50% 50%, rgba(255, 230, 120, .45), rgba(255, 230, 120, 0) 30%),
-      repeating-conic-gradient(from 0deg at 50% 50%, rgba(248, 210, 64, .2) 0 9deg, rgba(248, 210, 64, 0) 9deg 22deg);
-    animation: rays 14s linear infinite; }
-  @keyframes rays { to { transform: rotate(360deg); } }
+  #over[data-tier=front]::before, #over[data-tier=extra]::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    background: radial-gradient(circle, rgba(232, 184, 48, .22) calc(var(--ps) * 1px), transparent calc(var(--ps) * 1.5px)) 0 0 / calc(var(--ps) * 12px) calc(var(--ps) * 12px); }
+  #over[data-tier=extra]::before { background: radial-gradient(circle, rgba(232, 184, 48, .3) calc(var(--ps) * 1.5px), transparent calc(var(--ps) * 2px)) 0 0 / calc(var(--ps) * 12px) calc(var(--ps) * 12px);
+    animation: drift 4s steps(12) infinite; }
+  @keyframes drift { to { background-position: calc(var(--ps) * 12px) calc(var(--ps) * 12px); } }
   .again { z-index: 2; }
-  /* 級分印章（12-09 試玩：只要字、大一點、有蓋章感）：紙貼好之後才「蓋」下去——從大大的落下、壓扁一下；
-     紅色雙圈、墨色不均（有幾點沒沾到墨） */
-  .paper figure { position: relative; }
-  .grade { position: absolute; right: calc(var(--ps) * 2px); top: calc(var(--ps) * 46px); z-index: 2;
-    width: calc(var(--ps) * 30px); height: calc(var(--ps) * 30px); box-sizing: border-box; border-radius: 50%;
-    display: grid; place-items: center; font-weight: normal; font-size: calc(var(--ps) * 19px); line-height: 1; color: rgba(200, 28, 28, .9);
-    border: calc(var(--ps) * 2px) solid rgba(200, 28, 28, .9);
-    box-shadow: inset 0 0 0 calc(var(--ps) * 1px) rgba(242, 236, 220, .9), inset 0 0 0 calc(var(--ps) * 2px) rgba(200, 28, 28, .9);
-    background: rgba(242, 236, 220, .4); transform: rotate(-14deg); }
+  /* 級分印章（12-09 試玩：只要字、大一點、有蓋章感）：紙貼好之後才「蓋」下去——從大大的落下、壓一下；
+     朱紅雙圈、墨色不均（有幾點沒沾到墨） */
+  .grade { position: absolute; right: calc(var(--u) * 3); top: calc(var(--u) * 47); z-index: 2;
+    width: calc(var(--u) * 30); height: calc(var(--u) * 30); box-sizing: border-box; border-radius: 50%;
+    display: grid; place-items: center; font-weight: normal; font-size: calc(var(--u) * 19); line-height: 1; color: rgba(216, 72, 58, .92);
+    border: calc(var(--u) * 2) solid rgba(216, 72, 58, .92);
+    box-shadow: inset 0 0 0 var(--u) rgba(251, 246, 234, .9), inset 0 0 0 calc(var(--u) * 2) rgba(216, 72, 58, .92);
+    background: rgba(251, 246, 234, .5); transform: rotate(-14deg); }
   .grade::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-    background: radial-gradient(circle at 18% 30%, rgba(242, 236, 220, .95) 0 calc(var(--ps) * 1px), transparent calc(var(--ps) * 1.4px)),
-      radial-gradient(circle at 70% 14%, rgba(242, 236, 220, .9) 0 calc(var(--ps) * .8px), transparent calc(var(--ps) * 1.2px)),
-      radial-gradient(circle at 84% 64%, rgba(242, 236, 220, .95) 0 calc(var(--ps) * 1.2px), transparent calc(var(--ps) * 1.6px)),
-      radial-gradient(circle at 40% 86%, rgba(242, 236, 220, .9) 0 calc(var(--ps) * .9px), transparent calc(var(--ps) * 1.3px)),
-      radial-gradient(circle at 55% 50%, rgba(242, 236, 220, .7) 0 calc(var(--ps) * .7px), transparent calc(var(--ps) * 1px)); }
+    background: radial-gradient(circle at 18% 30%, rgba(251, 246, 234, .95) 0 var(--u), transparent calc(var(--u) * 1.4)),
+      radial-gradient(circle at 70% 14%, rgba(251, 246, 234, .9) 0 calc(var(--u) * .8), transparent calc(var(--u) * 1.2)),
+      radial-gradient(circle at 84% 64%, rgba(251, 246, 234, .95) 0 calc(var(--u) * 1.2), transparent calc(var(--u) * 1.6)),
+      radial-gradient(circle at 40% 86%, rgba(251, 246, 234, .9) 0 calc(var(--u) * .9), transparent calc(var(--u) * 1.3)); }
   .grade:empty { display: none; }
   .paper.fly .grade { animation: stamp .3s 1.3s both; }
   @keyframes stamp {
@@ -222,7 +242,6 @@
     65% { transform: rotate(-14deg) scale(.88); opacity: 1; }
     100% { transform: rotate(-14deg) scale(1); opacity: 1; }
   }
-  .paper .goal { margin: calc(var(--ps) * 2px) 0 0; font-size: calc(var(--ps) * 6px); color: #1c1c1c; background: #f8e070; padding: 0 calc(var(--ps) * 2px); display: inline-block; }
   .again { position: absolute; right: calc(var(--ps) * 4px); bottom: calc(var(--ps) * 3px); font-size: calc(var(--ps) * 7px); background: rgba(16, 24, 40, .8); padding: 0 calc(var(--ps) * 3px); animation: blink 1s steps(2) infinite; }
   /* 手機直拿：畫面窄，照片放上面、文字放下面，字放大 */
   @media (orientation: portrait) {
