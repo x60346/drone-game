@@ -458,7 +458,7 @@ test('E5 撞樹墜毀：報紙標題照撞到的東西，寫出分數、成功�
   assert.equal(t.others['[data-oops]'].textContent, 1);
   assert.equal(t.isNew.hidden, false, '新高分');
   assert.equal(t.score.textContent, '45%', '汙染 10 ＋ 剩一半時間 (100－10)×½ ＝ 55，空氣品質 45%');
-  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄇ級分');
+  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄇ');
 });
 
 test('E5 通關：報紙寫通關標題；全部噴到是空氣品質 100%、ㄅ級分、號外；破紀錄會存起來', async () => {
@@ -471,7 +471,7 @@ test('E5 通關：報紙寫通關標題；全部噴到是空氣品質 100%、ㄅ
   assert.equal(storage.get('smoke-patrol-best-smog'), '100');
   assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '神秘怪客造就無菸街道');
   assert.equal(t.score.textContent, '100%');
-  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄅ級分');
+  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄅ');
   assert.equal((t.others['[data-page]'] || {}).textContent, '號外！');
 });
 
@@ -495,11 +495,11 @@ test('ㄅ級分：空氣品質 90% 以上是 ㄅ級分、登號外；89% 是 ㄆ
   const g = t.api.game;
   g.smog = 10;
   t.api.paper({ kind: 'clear' });
-  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄅ級分');
+  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄅ');
   assert.equal((t.others['[data-page]'] || {}).textContent, '號外！');
   g.smog = 11;
   t.api.paper({ kind: 'clear' });
-  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄆ級分');
+  assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄆ');
   assert.equal((t.others['[data-page]'] || {}).textContent, 'A1 頭版');
 });
 
