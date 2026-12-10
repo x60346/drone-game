@@ -36,10 +36,21 @@
     }
   }
   const unlocked = (name) => name === 'water' || (name === 'chili' && stored(PLAYED_KEY)) || (name === 'banana' && stored(CLEARED_KEY));
+  const MIGRATED_KEY = 'smoke-patrol-unlock-checked';
   try {
-    // 這個功能之前就玩過的人（存過最高分）：已經算玩過一次，辣椒醬直接解鎖
-    if (localStorage.getItem('smoke-patrol-best-smog') !== null || localStorage.getItem('smoke-patrol-best-chili') !== null) store(PLAYED_KEY);
-    if (localStorage.getItem('smoke-patrol-best-banana') !== null) store(CLEARED_KEY);
+    // 12-10：網址加 ?reset → 武器回到沒解鎖（最高分、看過的教學都留著），可以再看一次解鎖動畫
+    if (new URLSearchParams(location.search).has('reset')) {
+      for (const k of [PLAYED_KEY, CLEARED_KEY, WEAPON_KEY]) localStorage.removeItem(k);
+      localStorage.setItem(MIGRATED_KEY, '1');
+      C.weapon = 'water';
+      if (typeof history !== 'undefined') history.replaceState(null, '', location.pathname); // 網址拿掉 ?reset，重新整理不會又重設
+    }
+    // 這個功能之前就玩過的人（存過最高分）：已經算玩過一次，辣椒醬直接解鎖（只看一次，重設過的不再自動解鎖）
+    if (localStorage.getItem(MIGRATED_KEY) === null) {
+      if (localStorage.getItem('smoke-patrol-best-smog') !== null || localStorage.getItem('smoke-patrol-best-chili') !== null) store(PLAYED_KEY);
+      if (localStorage.getItem('smoke-patrol-best-banana') !== null) store(CLEARED_KEY);
+      localStorage.setItem(MIGRATED_KEY, '1');
+    }
   } catch {
     /* 讀不到就照新玩家 */
   }
@@ -352,7 +363,7 @@
   let overShownAt = 0;
   let pendingUnlock = []; // 這一局剛解鎖、還沒播動畫的武器
   let coverPick = C.weapon; // 封面上現在顯示哪一台（可能是還沒解鎖的）
-  let cardAt = -1e9; // 武器介紹什麼時候出現
+  let cardTimer = 0; // 武器介紹幾秒後淡掉
   let demoScroll = 0; // 開始畫面背後的背景慢慢捲動
 
   function seedFromUrl() {
@@ -390,7 +401,7 @@
       return;
     }
     if (mode === 'title' && !unlocked(coverPick)) {
-      cardAt = performance.now(); // 這一台還沒解鎖：不能開始
+      showCard(); // 這一台還沒解鎖：不能開始
       sfx('oops');
       return;
     }
@@ -1036,36 +1047,37 @@
   const CARD_SHOW = 3000;
   const DIFF = { water: 1, chili: 2, banana: 3 };
   const STAR = ['..#..', '.###.', '#####', '.###.', '.#.#.'];
-  function drawWeaponCard(now) {
+  // 12-10 武器介紹卡（封面左邊、標題下面）：圖示、名字、難易度。換武器時出現，幾秒後淡掉；
+  // 沒解鎖的一直在：圖示是黑影，名字和難易度蓋馬賽克
+  // 馬賽克：一格一個顏色（0～2 黃＝名字、3～5 白灰＝難易度、6 暗）
+  const MOSAIC = ['01201210...', '12010201...', '...........', '3453634006.', '5345436006.'];
+  function showCard(fresh = true) {
+    const el = document.getElementById('wcard');
+    if (!el || !el.querySelector) return;
     const open = unlocked(coverPick);
-    const age = now - cardAt;
-    if (open && age > CARD_SHOW) return;
-    ctx.globalAlpha = open ? Math.max(0, Math.min(1, (CARD_SHOW - age) / 400)) : 1;
-    const x = 6;
-    const y = 66;
-    const w = 112;
-    const h = 34;
-    rect(x, y, w, h, '#f8f0d8');
-    rect(x + 1, y + 1, w - 2, h - 2, '#18223a');
     const icon = WEAPONS[coverPick].icon;
-    const k = icon[0].length > 12 ? 2 : 3;
-    drawIcon(ctx, coverPick, x + 3 + Math.round((42 - icon[0].length * k) / 2), y + Math.round((h - icon.length * k) / 2), k, open ? 1 : 0);
-    const tx = x + 49;
-    label(WEAPONS[coverPick].name, tx, y + 4, '#f8c040', 11);
-    label('難易度', tx, y + 19, '#ffffff', 11);
-    for (let i = 0; i < 3; i++) pix(ctx, STAR, {}, tx + 36 + i * 7, y + 22, i < DIFF[coverPick] ? '#f8c040' : '#4a5470');
-    if (!open) mosaic(tx - 2, y + 2, w - 50, h - 4);
-    ctx.globalAlpha = 1;
-  }
-  // 馬賽克：把一塊畫面縮小再放大
-  function mosaic(x, y, w, h, k = 4) {
-    const c = newCanvas(Math.ceil(w / k), Math.ceil(h / k));
-    if (!c) return;
-    const cc = c.getContext('2d');
-    cc.imageSmoothingEnabled = true;
-    cc.drawImage(canvas, x, y, w, h, 0, 0, c.width, c.height);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(c, 0, 0, c.width, c.height, x, y, c.width * k, c.height * k);
+    const ic = el.querySelector('[data-wicon]');
+    ic.width = icon[0].length;
+    ic.height = icon.length;
+    ic.style.width = `calc(var(--s) * ${icon[0].length * 2}px)`;
+    ic.style.height = `calc(var(--s) * ${icon.length * 2}px)`;
+    const g = ic.getContext('2d');
+    g.clearRect(0, 0, ic.width, ic.height);
+    drawIcon(g, coverPick, 0, 0, 1, open ? 1 : 0);
+    el.querySelector('[data-wname]').textContent = open ? WEAPONS[coverPick].name : '？？？';
+    const st = el.querySelector('[data-stars]');
+    const sg = st.getContext('2d');
+    sg.clearRect(0, 0, st.width, st.height);
+    for (let i = 0; i < 3; i++) pix(sg, STAR, {}, i * 7, 0, i < DIFF[coverPick] ? '#f8c040' : '#4a5470');
+    const mo = el.querySelector('[data-wmosaic]');
+    const mg = mo.getContext('2d');
+    const TONES = ['#f8c040', '#c89830', '#e0b048', '#f8f0d8', '#a8a49a', '#d8d0bc', '#4a5470'];
+    MOSAIC.forEach((row, j) => [...row].forEach((ch, i) => { mg.fillStyle = ch === '.' ? 'rgba(0,0,0,0)' : TONES[+ch]; mg.clearRect(i, j, 1, 1); mg.fillRect(i, j, 1, 1); }));
+    el.classList.toggle('locked', !open);
+    el.hidden = false;
+    clearTimeout(cardTimer);
+    el.classList.toggle('fade', open && !fresh);
+    if (open && fresh) cardTimer = setTimeout(() => el.classList.add('fade'), CARD_SHOW);
   }
   const NIGHT_RIM = '#cfc6b0';
   function draw() {
@@ -1077,7 +1089,6 @@
       S.setAmbient(1);
       S.drawStreet(ctx, demoScroll, T);
       drawCoverDrone(performance.now() / 1000);
-      drawWeaponCard(performance.now());
       stage.classList.remove('aiming');
       canvas.style.transform = '';
       return;
@@ -2140,7 +2151,6 @@
   function coverStep(dir) {
     const i = ORDER.indexOf(coverPick);
     coverPick = ORDER[(i + dir + ORDER.length) % ORDER.length];
-    cardAt = performance.now();
     if (unlocked(coverPick)) {
       useWeapon(coverPick);
       saveWeapon();
@@ -2149,7 +2159,9 @@
       sfx('oops');
     }
     lockTitle();
+    showCard();
   }
+  showCard(false); // 打開時：選的是沒解鎖的才顯示（平常不擋畫面）
   for (const [id, dir] of [['wpnPrev', -1], ['wpnNext', 1]]) {
     const b = document.getElementById(id);
     if (b) b.addEventListener('click', () => coverStep(dir));
