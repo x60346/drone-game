@@ -96,7 +96,7 @@ test('12-09 辣椒醬版：辣椒醬會往下掉（不是直線），但會掉�
   C.weapon = keep;
 });
 
-test('12-10 香蕉皮：不管往哪裡瞄，都從無人機正下方垂直掉下去，越掉越快', () => {
+test('12-10 香蕉皮：不管往哪裡瞄，都從無人機正下方掉下去，越掉越快；丟下去之後跟著街道往左', () => {
   const keep = C.weapon;
   C.weapon = 'banana';
   for (const [ax, ay] of [[60, 80], [-120, 90], [180, -20], [0, 0]]) {
@@ -104,15 +104,28 @@ test('12-10 香蕉皮：不管往哪裡瞄，都從無人機正下方垂直掉�
     s.drone = { x: 100, y: 20, vy: 0 };
     const ox = s.drone.x + C.droneW / 2;
     const oy = s.drone.y + C.droneH - 2;
+    const sx0 = s.scrollX; // 丟出去的那一幀也會跟著捲
     G.step(s, { ...idle(), fire: true, aimX: ox + ax, aimY: oy + ay });
     const w = s.waters[0];
     const vy0 = w.vy;
     run(s, idle(), 0.2);
-    assert.equal(w.vx, 0, '不會往旁邊飛');
-    assert.equal(w.x, ox, '一直在無人機正下方那一條線上');
+    assert.equal(w.vx, 0, '不會往瞄準的方向飛');
+    assert.ok(s.scrollX - sx0 > 5, '街道有在捲');
+    assert.ok(Math.abs(w.x - (ox - (s.scrollX - sx0))) < 0.01, `落在丟下去時正下方的那塊地上（跟著街道往左）：x=${w.x}`);
     assert.ok(w.vy > vy0 + 30, '越掉越快');
     assert.ok(w.y > oy, '往下掉');
   }
+  // 落地後攤在地上的香蕉皮也跟著街道往左
+  const s = quiet();
+  s.drone = { x: 100, y: 20, vy: 0 };
+  G.step(s, { ...idle(), fire: true, aimX: 0, aimY: 0 });
+  for (let i = 0; i < 200 && !s.splashes.some((p) => p.ground); i++) G.step(s, idle());
+  const p = s.splashes.find((q) => q.ground);
+  assert.ok(p, '有落地');
+  const px = p.x, sx1 = s.scrollX;
+  G.step(s, idle());
+  assert.ok(s.scrollX > sx1, '街道有在捲');
+  assert.ok(Math.abs(p.x - (px - (s.scrollX - sx1))) < 0.01, `地上的香蕉皮跟著街道往左：x=${p.x}`);
   C.weapon = keep;
 });
 
@@ -207,8 +220,8 @@ test('12-10 香蕉皮打到抽菸的人：滑倒、往右滑出畫面；打到�
   const keep = C.weapon;
   ctx.after(() => { C.weapon = keep; });
   C.weapon = 'banana';
-  // 香蕉皮掉下去要 0.7 秒左右，街道會往左捲：要在目標前面（左邊，人會往左移過來）一點丟。試幾個提前量，挑打得中的
-  const lead = [...Array(40).keys()].map((i) => -30 - i * 2).find((ahead) => {
+  // 香蕉皮跟著街道往左，站著的人也跟著街道往左：在他正上方丟就打得到
+  const lead = [0, 2, -2, 4, -4, 6, -6].find((ahead) => {
     const t = quiet();
     const q = smokerAt(t, 100);
     t.drone = { x: q.x + 4 - C.droneW / 2 + ahead, y: 30, vy: 0 };
@@ -216,7 +229,7 @@ test('12-10 香蕉皮打到抽菸的人：滑倒、往右滑出畫面；打到�
     run(t, idle(), 1.5);
     return q.state === 'fleeing';
   });
-  assert.ok(lead !== undefined, '在前面一點丟，打得中');
+  assert.ok(lead !== undefined, '在正上方丟，打得中');
   const s = quiet();
   const p = smokerAt(s, 100);
   s.drone = { x: p.x + 4 - C.droneW / 2 + lead, y: 30, vy: 0 };

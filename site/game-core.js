@@ -81,7 +81,7 @@
     deliverySpeed: 200, // 外送機車（12-08）：從後面（左邊）騎上來，比捲動最快時還快
     preview: 0.25, // 12-09：黃昏有時先出現夜晚的鹹酥雞攤、火鍋（抽菸的人仍在好噴的位置），晚上才不會突然看不懂
     bikerSpeed: 30, // 8+9 飆車族：12-09 試玩改成從前面（右邊）迎面騎過來；再加上捲動，衝得比路人快很多，但還來得及噴
-    bananaGap: 50, // 12-10：香蕉皮局，抽菸的人左邊 50 以內不放樹、燈、吊車、招牌（香蕉皮垂直掉，地面往左捲，要在他左上方丟，那裡有障礙物會被擋住）
+    bananaGap: 30, // 12-10：香蕉皮局，抽菸的人左邊 30 以內不放樹、燈、吊車、招牌（香蕉皮從無人機正下方掉，落地前地面還會往左捲一點，那裡有障礙物會被擋住；20 以下會有人噴不到）
     poleGap: 60, // 12-09：樹幹、燈桿左右各 60 以內只能有一邊有抽菸的人（噴一個、躲過、再噴另一個來不及）
     jogSpeed: 45, // 夜跑的人跑步速度（走路是 12）
     // 第四階段（E）：遊戲會結束
@@ -644,7 +644,7 @@
     const oy = d.y + C.droneH - 2;
     // 水槍：直線（C4）。辣椒醬：會往下掉，射出去的角度自動算好，讓它剛好掉在準心上
     const v = launch(ox, oy, input.aimX, input.aimY);
-    s.waters.push({ x: ox, y: oy, vx: v.vx, vy: v.vy, g: v.g, ox, oy }); // ox、oy：發射點，畫水柱用
+    s.waters.push({ x: ox, y: oy, vx: v.vx, vy: v.vy, g: v.g, ground: v.ground, ox, oy }); // ox、oy：發射點，畫水柱用
     s.cooldown = C.weapon === 'banana' ? C.bananaInterval : C.fireInterval;
   }
 
@@ -656,7 +656,7 @@
       const v0 = C.bananaDrop;
       const g = C.bananaGravity;
       const dy = Math.max(0, ty - oy);
-      return { vx: 0, vy: v0, g, t: (-v0 + Math.sqrt(v0 * v0 + 2 * g * dy)) / g };
+      return { vx: 0, vy: v0, g, ground: true, t: (-v0 + Math.sqrt(v0 * v0 + 2 * g * dy)) / g };
     }
     const sauce = C.weapon === 'chili';
     const v = sauce ? C.sauceSpeed : C.waterSpeed;
@@ -709,7 +709,8 @@
     const x0 = w.x;
     const y0 = w.y;
     const g = w.g || 0; // 辣椒醬會往下掉
-    const sx = w.vx * DT;
+    // 12-10 試玩：香蕉皮丟下去之後跟著街道往左（落在丟下去時正下方的那個地方），不是停在畫面上同一個位置
+    const sx = w.ground ? -move : w.vx * DT;
     const sy = w.vy * DT + 0.5 * g * DT * DT;
     w.vy += g * DT;
     let best = { t: Infinity };
@@ -737,7 +738,7 @@
       w.x = x0 + sx * best.t;
       w.y = y0 + sy * best.t;
       w.dead = true;
-      if (best.kind === 'ground') s.splashes.push({ x: w.x, y: GROUND_Y, t: 0.3 }); // T4
+      if (best.kind === 'ground') s.splashes.push({ x: w.x, y: GROUND_Y, t: 0.3, ground: w.ground }); // T4；香蕉皮攤在地上跟著街道走
       else if (best.kind === 'block') s.splashes.push({ x: w.x, y: w.y, t: 0.2 });
       else if (best.kind === 'pop') {
         best.target.dead = true; // 煙圈散掉，不加分（P2）
@@ -1037,7 +1038,10 @@
       }
     }
 
-    for (const p of s.splashes) p.t -= DT;
+    for (const p of s.splashes) {
+      p.t -= DT;
+      if (p.ground) p.x -= move;
+    }
     s.splashes = s.splashes.filter((p) => p.t > 0);
     for (const p of s.popups) {
       p.t -= DT;
