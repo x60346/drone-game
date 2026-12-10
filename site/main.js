@@ -11,11 +11,11 @@
   const WEAPON_KEY = 'smoke-patrol-weapon';
   try {
     const wpn = localStorage.getItem(WEAPON_KEY);
-    if (wpn === 'water' || wpn === 'chili') C.weapon = wpn;
+    if (wpn === 'water' || wpn === 'chili' || wpn === 'banana') C.weapon = wpn;
   } catch {
     /* 讀不到就用預設的水槍 */
   }
-  // 12-10：辣椒醬玩過一次（不管墜毀、被抓、通關）才解鎖；第三個武器（還沒決定）通關一次才解鎖
+  // 12-10：辣椒醬玩過一次（不管墜毀、被抓、通關）才解鎖；第三個武器香蕉皮通關一次才解鎖
   const PLAYED_KEY = 'smoke-patrol-played';
   const CLEARED_KEY = 'smoke-patrol-cleared';
   const memo = {}; // 瀏覽器不讓存資料時，這次打開的期間還是算解鎖
@@ -35,15 +35,16 @@
       /* 存不進去，下次打開要再解鎖一次 */
     }
   }
-  const unlocked = (name) => name === 'water' || (name === 'chili' && stored(PLAYED_KEY)) || (name === 'tbd' && stored(CLEARED_KEY));
+  const unlocked = (name) => name === 'water' || (name === 'chili' && stored(PLAYED_KEY)) || (name === 'banana' && stored(CLEARED_KEY));
   try {
     // 這個功能之前就玩過的人（存過最高分）：已經算玩過一次，辣椒醬直接解鎖
     if (localStorage.getItem('smoke-patrol-best-smog') !== null || localStorage.getItem('smoke-patrol-best-chili') !== null) store(PLAYED_KEY);
+    if (localStorage.getItem('smoke-patrol-best-banana') !== null) store(CLEARED_KEY);
   } catch {
     /* 讀不到就照新玩家 */
   }
   if (!unlocked(C.weapon)) C.weapon = 'water'; // 選過辣椒醬、但解鎖紀錄不見了：用水槍
-  const bestKey = () => (C.weapon === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog'); // 兩種武器的最高分分開存，不會互相蓋掉
+  const bestKey = () => (C.weapon === 'chili' ? 'smoke-patrol-best-chili' : C.weapon === 'banana' ? 'smoke-patrol-best-banana' : 'smoke-patrol-best-smog'); // 兩種武器的最高分分開存，不會互相蓋掉
   const result = (g) => G.percent(g) || 0;
   const fmt = (v) => v + '%';
 
@@ -127,6 +128,7 @@
       if (mode === 'play') setMode('paused');
       else if (mode === 'paused') setMode('play');
     }
+    if (mode === 'title' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) coverStep(e.code === 'ArrowLeft' ? -1 : 1); // 封面：左右鍵換無人機
     if (e.code === 'Space') tryStart();
   });
   window.addEventListener('keyup', (e) => {
@@ -349,6 +351,8 @@
   let game = G.createGame(seedFromUrl());
   let overShownAt = 0;
   let pendingUnlock = []; // 這一局剛解鎖、還沒播動畫的武器
+  let coverPick = C.weapon; // 封面上現在顯示哪一台（可能是還沒解鎖的）
+  let cardAt = -1e9; // 武器介紹什麼時候出現
   let demoScroll = 0; // 開始畫面背後的背景慢慢捲動
 
   function seedFromUrl() {
@@ -383,6 +387,11 @@
     if (mode === 'unlock') return unlockTap();
     if (mode === 'over' && pendingUnlock.length) {
       if (performance.now() - overShownAt > PAPER_LOCK) openUnlock(); // 有新武器：先看解鎖，不會直接再玩
+      return;
+    }
+    if (mode === 'title' && !unlocked(coverPick)) {
+      cardAt = performance.now(); // 這一台還沒解鎖：不能開始
+      sfx('oops');
       return;
     }
     if (mode === 'title' && !tutSeen()) return openTut(true); // 第一次玩先看教學
@@ -482,8 +491,24 @@
   // 12-09 辣椒醬版：噴出去的、濺開的、封面上的，全部換成橘紅色的辣椒醬
   const WATER_COL = { water: PAL.water, waterLight: PAL.waterLight, waterDark: PAL.waterDark };
   const SAUCE_COL = { water: PAL.sauce, waterLight: PAL.sauceLight, waterDark: PAL.sauceDark };
-  let CHILI = C.weapon === 'chili'; // 換武器時 useWeapon() 會改
-  Object.assign(PAL, CHILI ? SAUCE_COL : WATER_COL);
+  const BANANA_COL = { water: '#f8d838', waterLight: '#fff8c0', waterDark: '#8a6418' };
+  const colFor = (n) => (n === 'chili' ? SAUCE_COL : n === 'banana' ? BANANA_COL : WATER_COL);
+  let CHILI = C.weapon === 'chili'; // 換武器時 setLook() 會改
+  let BANANA = C.weapon === 'banana';
+  Object.assign(PAL, colFor(C.weapon));
+  const VERB = () => (CHILI ? '噴辣椒醬' : BANANA ? '丟香蕉皮' : '噴水');
+  // 小點陣圖：rows 每個字一格，'.' 是空的；shade：整張畫成同一個顏色（黑影）
+  function pix(c, rows, colors, x, y, shade) {
+    rows.forEach((row, j) => [...row].forEach((ch, i) => {
+      if (ch === '.') return;
+      c.fillStyle = shade || colors[ch];
+      c.fillRect(Math.round(x) + i, Math.round(y) + j, 1, 1);
+    }));
+  }
+  // 12-10 香蕉皮：三片皮垂下來，上面一小截褐色的蒂頭
+  const PEEL = ['...m...', '..kyk..', '.kyYyk.', 'kyYkYyk', 'yk.k.ky', 'k..k..k'];
+  const PEEL_COL = { y: '#f8d838', Y: '#d8a820', k: '#6a4a18', m: '#4a3010' };
+  const PEEL_FLAT = ['.kyyk..', 'kyYyYyk']; // 掉在地上攤開
 
   const rect = (x, y, w, h, c) => {
     ctx.fillStyle = c;
@@ -519,6 +544,26 @@
     });
   }
 
+  // 12-10 香蕉皮版：踩到香蕉皮，往後一倒躺平，變淡、連人帶皮往右滑出畫面；後面拖著滑過去的線
+  function drawSlip(p) {
+    const t = p.hitT || 0;
+    const h = p.h || C.smokerH;
+    const fall = Math.min(1, t * 5); // 0.2 秒倒下去
+    const feetX = p.x + 4;
+    const feetY = p.y + h;
+    for (let i = 1; i <= 3; i++) rect(feetX - 6 - i * 5, feetY - 2 - (i % 2) * 3, 3, 1, 'rgba(255,255,255,0.7)'); // 滑過去的線
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.translate(Math.round(feetX), Math.round(feetY - 1));
+    ctx.rotate(-fall * Math.PI / 2); // 往後倒（頭往左）
+    if (p.look === 4) S.drawSprite(ctx, S.biker(true), -6, -h, { flip: true });
+    else S.drawSprite(ctx, S.person(LOOKS[p.look], 'walkA', true), -5, -C.smokerH, { flip: true });
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    pix(ctx, PEEL_FLAT, PEEL_COL, feetX - 1, feetY - 2); // 腳底下的香蕉皮
+    if (t < 0.6) for (const [dx, dy] of [[-3, -6], [4, -8], [9, -5]]) rect(feetX + dx, feetY - h / 2 + dy, 1, 1, '#ffe060'); // 眼冒金星
+  }
+
   // 辣椒醬版：被噴到的抽菸的人辣到亂跑：忽前忽後（方向跟著換）、一跳一跳、臉紅、頭上冒火
   function chiliRun(p) {
     const t = p.hitT || 0;
@@ -537,6 +582,7 @@
 
   function drawSmoker(p) {
     const fleeing = p.state === 'fleeing';
+    if (fleeing && p.slip) return drawSlip(p);
     if (p.look === 4) return drawBiker(p, fleeing);
     const run = CHILI && fleeing ? chiliRun(p) : null;
     const pose = (p.move === 'stand' || p.waiting) && !fleeing ? 'stand' : Math.floor(p.age * (fleeing ? (run ? 12 : 8) : 4)) % 2 ? 'walkA' : 'walkB';
@@ -654,14 +700,15 @@
 
   function drawWalker(p, g) {
     const wet = p.state === 'wet';
-    const fade = wet && !CHILI ? 0.55 : 1; // 水槍版：噴錯的路人變淡；辣椒醬版：看得清楚他被噴成什麼樣
+    const fade = 1; // 12-10 試玩：噴錯的路人不變淡（水槍也一樣），看得清楚他被噴成什麼樣
     if (p.kind === 'delivery') {
       // 外送機車：往右騎（從後面追上來）
       shadow(p.x + 3, p.y + p.h);
       ctx.globalAlpha = fade;
-      S.drawSprite(ctx, S.delivery(p.look), p.x, p.y + (!wet && Math.floor(p.age * 12) % 2 ? 0 : 1), { flip: p.walk > 0, outline: !wet });
+      S.drawSprite(ctx, S.delivery(p.look), p.x, p.y + (!wet && Math.floor(p.age * 12) % 2 ? 0 : 1), { flip: p.walk > 0, outline: true });
       ctx.globalAlpha = 1;
-      if (wet && CHILI) drawSauced(p.walk > 0 ? p.x + 7 : p.x + 1, p.y + 1, p.wetT);
+      if (wet && p.peel) drawPeelHead(p.walk > 0 ? p.x + 6 : p.x, p.y + 1, p.wetT);
+      else if (wet && CHILI) drawSauced(p.walk > 0 ? p.x + 7 : p.x + 1, p.y + 1, p.wetT);
       if (!wet) for (let i = 1; i <= 3; i++) rect(p.x - i * 4, p.y + 9 + (i % 2), 2, 1, 'rgba(255,255,255,0.6)'); // 速度線
       return;
     }
@@ -675,14 +722,14 @@
     if (p.kind === 'chess') pose = !wet && Math.floor(p.age / 1.6) % 3 === 0 ? 'reach' : 'stand';
     shadow(p.x, p.y + h);
     ctx.globalAlpha = fade;
-    S.drawSprite(ctx, S.passerby(p.kind, pose, p.look, legs), p.x - 1, p.y, { flip, outline: !wet });
+    S.drawSprite(ctx, S.passerby(p.kind, pose, p.look, legs), p.x - 1, p.y, { flip, outline: true });
     if (p.kind === 'dog') {
       // 狗走在前面，牽繩從手拉到狗的脖子
       const dir = flip ? 1 : -1;
       const dx = flip ? p.x + 12 : p.x - 12;
       const feet = p.y + h;
       const frame = p.sniff > 0 || wet ? 'sniff' : moving ? (Math.floor(p.age * 6) % 2 ? 'walkA' : 'walkB') : 'walkA';
-      S.drawSprite(ctx, S.DOG[frame], dx, feet - 6, { flip, outline: !wet });
+      S.drawSprite(ctx, S.DOG[frame], dx, feet - 6, { flip, outline: true });
       const hx = flip ? p.x + 8 : p.x - 1;
       const nx = flip ? dx + 1 : dx + 7;
       for (let i = 0; i <= 4; i++) rect(hx + ((nx - hx) * i) / 4, p.y + 9 + ((feet - 4 - p.y - 9) * i) / 4, 1, 1, '#c03030');
@@ -696,7 +743,8 @@
       const bx = flip ? p.x - 3 : p.x + 9;
       rect(bx, p.y + h - 2, 2, 1, 'rgba(255,255,255,0.7)');
     }
-    if (wet && CHILI) drawSauced(p.x, p.y + 1, p.wetT);
+    if (wet && p.peel) drawPeelHead(p.x, p.y + 1, p.wetT);
+    else if (wet && CHILI) drawSauced(p.x, p.y + 1, p.wetT);
     else if (wet) {
       // 頭上一直滴水，腳下的水漥慢慢變大
       for (let i = 0; i < 3; i++) {
@@ -706,6 +754,17 @@
       const pw = Math.min(12, 3 + Math.floor(p.wetT * 6));
       rect(p.x + 4 - pw / 2, p.y + h - 1, pw, 1, PAL.water);
     }
+  }
+
+  // 12-10 香蕉皮掉在路人頭上：皮蓋在頭頂，頭上冒一個問號（一跳一跳）
+  const QMARK = ['.www.', 'w...w', '...w.', '..w..', '.....', '..w..'];
+  function drawPeelHead(hx, hy, t) {
+    pix(ctx, PEEL, PEEL_COL, hx, hy - 4);
+    const bob = Math.floor((t || 0) * 4) % 2;
+    const qx = hx + 2;
+    const qy = hy - 13 - bob;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pix(ctx, QMARK, {}, qx + dx, qy + dy, '#203048');
+    pix(ctx, QMARK, {}, qx, qy, '#ffffff');
   }
 
   // 留友看（12-08）：同一組的路人看到抽菸的人被噴，喊「留友看」，頭上飄出一個讚或愛心
@@ -787,7 +846,7 @@
   // 判定還是只看最前端那一點（規則在 game-core.js）。三層顏色：深藍外框、水藍、白色亮線。
   const streamLen = () => (CHILI ? C.sauceSpeed : C.waterSpeed) * C.fireInterval + 1;
   let STREAM = streamLen();
-  // 12-10 試玩：辣椒醬改細一點，像醬料廣告裡擠出來的那一道：前端（頭）細、往無人機那邊（尾）越來越寬，
+  // 12-10 試玩：辣椒醬改細一點，像醬料廣告裡擠出來的那一道：靠近瓶口的地方細，往前越來越寬（每一坨也是前面寬、後面細），
   // 表面一條亮光；離無人機越遠越細，最遠的地方斷成一坨一坨、微微扭。扭的方向每坨不太一樣（seed 第一次畫時隨機給，只影響畫面）
   function drawSauceStream(waters) {
     const segs = [];
@@ -804,8 +863,8 @@
         const from = dist - i; // 這一點離無人機多遠
         if (from > 120 && k > 0.55) continue; // 遠的地方斷開，一坨一坨
         const wob = from > 90 ? Math.round(Math.sin(i * 0.3 + w.seed * 20) * 0.6) : 0; // 近的地方平滑，遠的才微微扭
-        const base = from < 50 ? 3 : from < 100 ? 2 : 1; // 近粗遠細
-        const n = Math.max(1, Math.min(base, 1 + Math.floor(k * 3))); // 頭 1 格，往後變寬
+        const base = from < 40 ? 1 : from < 90 ? 2 : 3; // 瓶口細，越遠越寬
+        const n = Math.max(1, Math.min(base, 1 + Math.floor((1 - k) * 3))); // 每一坨前面寬，往瓶口那邊變細
         pts.push([w.x - ux * i - uy * wob, w.y - uy * i + ux * wob, n]);
       }
       segs.push({ pts, ux, uy });
@@ -821,7 +880,15 @@
   }
   // 12-10 試玩：水槍原本粗細一樣、中間一條白線，像雷射光 → 改得像水柱：粗細一鼓一鼓、亮光一段一段，
   // 飛遠了斷成一串水珠，偶爾甩出小水滴
+  function drawPeels(waters) {
+    for (const w of waters) {
+      const flip = Math.floor(w.y / 7) % 2; // 一邊掉一邊翻面
+      if (flip) pix(ctx, PEEL, PEEL_COL, w.x - 3, w.y - 3);
+      else pix(ctx, [...PEEL].reverse(), PEEL_COL, w.x - 3, w.y - 2);
+    }
+  }
   function drawWaterStream(waters) {
+    if (BANANA) return drawPeels(waters);
     if (CHILI) return drawSauceStream(waters);
     const segs = [];
     for (const w of waters) {
@@ -875,6 +942,16 @@
     }
   }
 
+  // 無人機上載的東西（畫在機身上面）：辣椒醬一小罐（灰色膠帶綁住），香蕉皮版堆兩根香蕉
+  const LOADS = {
+    chili: { dx: 3, dy: -3, rows: ['.kkkkkkk.', 'kRRtRRtYk', 'kRrtrrtYk', '.kktkktk.'] },
+    banana: { dx: 2, dy: -4, rows: ['m......m..', 'yk....kym.', 'Yyykkyyyk.', '.kYyyyYk..', '..kkkkk...'] },
+  };
+  const LOAD_COL = { k: '#202030', R: '#e83020', r: '#a01810', Y: '#f8e040', t: '#d8d8d0', y: '#f8d838', m: '#4a3010' };
+  function drawLoad(c, name, x, y, shade) {
+    const L = LOADS[name];
+    if (L) pix(c, L.rows, { ...LOAD_COL, Y: name === 'banana' ? '#d8a820' : LOAD_COL.Y }, x + L.dx, y + L.dy, shade);
+  }
   function drawDrone(g) {
     const d = g.drone;
     if (g.mode === 'play' && g.inv > 0 && Math.floor(g.inv * 10) % 2 === 0) return; // O2：閃爍
@@ -887,6 +964,7 @@
     }
     if (g.mode === 'falling') return drawFallingDrone(g);
     S.drawSprite(ctx, S.DRONE[Math.floor(g.time * 20) % 2], d.x, d.y, { outline: true });
+    drawLoad(ctx, C.weapon, d.x, d.y);
     if (g.mode !== 'play') {
       const k = Math.floor(g.time * 6) % 3;
       rect(d.x + 4 - k, d.y - 3 - k, 3, 3, '#606068'); // H2：冒煙
@@ -906,11 +984,37 @@
   }
 
   // 封面的無人機：在畫面右邊中間上下飄，水滴一顆一顆往左下噴到人行道，落地濺起水花
+  // 12-10：封面上用 ＜ ＞ 換無人機（換武器）。還沒解鎖的：無人機是黑影，不噴東西
   function drawCoverDrone(t) {
     const x = 178;
     const y = Math.round(78 + Math.sin(t * 2.2) * 3);
+    const frame = S.DRONE[Math.floor(t * 20) % 2];
+    if (!unlocked(coverPick)) {
+      const c = newCanvas(C.droneW + 4, C.droneH + 8);
+      if (!c) return;
+      const cc = c.getContext('2d');
+      S.drawSprite(cc, frame, 2, 6, { outline: true });
+      drawLoad(cc, coverPick, 2, 6);
+      cc.globalCompositeOperation = 'source-in';
+      cc.fillStyle = '#16161e';
+      cc.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(c, x - 2, y - 6);
+      return;
+    }
     const ox = x + C.droneW / 2;
     const oy = y + C.droneH - 2;
+    if (BANANA) {
+      // 香蕉皮：一片一片從正下方掉下去，地上攤著一片
+      for (let i = 0; i < 3; i++) {
+        const k = (t * 0.9 + i / 3) % 1;
+        const py = oy + (G.LANES[1] - 4 - oy) * k * k;
+        pix(ctx, Math.floor(py / 7) % 2 ? PEEL : [...PEEL].reverse(), PEEL_COL, ox - 3, py);
+      }
+      pix(ctx, PEEL_FLAT, PEEL_COL, ox - 3, G.LANES[1] - 2);
+      S.drawSprite(ctx, frame, x, y, { outline: true });
+      drawLoad(ctx, coverPick, x, y);
+      return;
+    }
     const gx = ox - 34;
     const gy = G.LANES[1];
     for (let i = 0; i < 6; i++) {
@@ -925,7 +1029,43 @@
       rect(gx + dx - 1, gy + dy - 1, 3, 3, PAL.waterDark);
       rect(gx + dx, gy + dy, 1, 1, PAL.waterLight);
     }
-    S.drawSprite(ctx, S.DRONE[Math.floor(t * 20) % 2], x, y, { outline: true });
+    S.drawSprite(ctx, frame, x, y, { outline: true });
+    drawLoad(ctx, coverPick, x, y);
+  }
+  // 封面左邊的武器介紹：圖示、名字、難易度。換武器後出現，幾秒後淡掉；還沒解鎖的一直在，圖示是黑影、字打馬賽克
+  const CARD_SHOW = 3000;
+  const DIFF = { water: 1, chili: 2, banana: 3 };
+  const STAR = ['..#..', '.###.', '#####', '.###.', '.#.#.'];
+  function drawWeaponCard(now) {
+    const open = unlocked(coverPick);
+    const age = now - cardAt;
+    if (open && age > CARD_SHOW) return;
+    ctx.globalAlpha = open ? Math.max(0, Math.min(1, (CARD_SHOW - age) / 400)) : 1;
+    const x = 6;
+    const y = 66;
+    const w = 112;
+    const h = 34;
+    rect(x, y, w, h, '#f8f0d8');
+    rect(x + 1, y + 1, w - 2, h - 2, '#18223a');
+    const icon = WEAPONS[coverPick].icon;
+    const k = icon[0].length > 12 ? 2 : 3;
+    drawIcon(ctx, coverPick, x + 3 + Math.round((42 - icon[0].length * k) / 2), y + Math.round((h - icon.length * k) / 2), k, open ? 1 : 0);
+    const tx = x + 49;
+    label(WEAPONS[coverPick].name, tx, y + 4, '#f8c040', 11);
+    label('難易度', tx, y + 19, '#ffffff', 11);
+    for (let i = 0; i < 3; i++) pix(ctx, STAR, {}, tx + 36 + i * 7, y + 22, i < DIFF[coverPick] ? '#f8c040' : '#4a5470');
+    if (!open) mosaic(tx - 2, y + 2, w - 50, h - 4);
+    ctx.globalAlpha = 1;
+  }
+  // 馬賽克：把一塊畫面縮小再放大
+  function mosaic(x, y, w, h, k = 4) {
+    const c = newCanvas(Math.ceil(w / k), Math.ceil(h / k));
+    if (!c) return;
+    const cc = c.getContext('2d');
+    cc.imageSmoothingEnabled = true;
+    cc.drawImage(canvas, x, y, w, h, 0, 0, c.width, c.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(c, 0, 0, c.width, c.height, x, y, c.width * k, c.height * k);
   }
   const NIGHT_RIM = '#cfc6b0';
   function draw() {
@@ -937,6 +1077,7 @@
       S.setAmbient(1);
       S.drawStreet(ctx, demoScroll, T);
       drawCoverDrone(performance.now() / 1000);
+      drawWeaponCard(performance.now());
       stage.classList.remove('aiming');
       canvas.style.transform = '';
       return;
@@ -980,6 +1121,10 @@
           rect(s.x + dx - 2, s.y + dy - 2, 4, 4, PAL.smokeEdge);
           rect(s.x + dx - 1, s.y + dy - 1, 2, 2, PAL.smoke);
         }
+        continue;
+      }
+      if (BANANA) {
+        pix(ctx, PEEL_FLAT, PEEL_COL, s.x - 3, s.y - 2); // 香蕉皮落地：攤在地上
         continue;
       }
       const k = s.t > 0.15 ? 2 : 4;
@@ -1107,7 +1252,7 @@
       ctx.fillRect(0, 0, W, H);
     }
     const bw = 60;
-    const bx = Math.round((W - bw) / 2) + (CHILI ? 16 : 4); // 上方中間（右上角有音效按鈕）；辣椒醬版的瓶子和字比較長，往右讓一點
+    const bx = Math.round((W - bw) / 2) + (C.weapon === 'water' ? 4 : 16); // 上方中間（右上角有音效按鈕）；辣椒醬、香蕉皮的圖和字比較長，往右讓一點
     const by = 5;
     // 12-09 試玩：笑臉、口罩臉太小看不出來 → 改成太陽（晴天）和冒煙的菸蒂（工廠也不對：街上沒有工廠）
     drawSun(bx - 13, by - 3); // 12-09 試玩：左右的圖要一樣大：太陽、菸蒂都是 11 格高
@@ -1144,11 +1289,11 @@
     water: { name: '水槍', icon: ['.kkk.......', 'kkbkkkkkkk.', 'kyyyyyyyykk', 'koooooookk.', 'kkookkkk...', 'kook.......', 'kkk........'] },
     // 12-09 辣椒醬版：照使用者給的那罐畫，橫躺（瓶底在左、瓶蓋在右）：瘦長玻璃瓶看得到深紅色的醬、長瓶頸、紅瓶蓋，
     // 標籤由瓶底往上：白邊、藍色帶、黃底紅辣椒、白邊；不放任何字
-    // 12-10 第三個武器還沒決定：先放一個問號箱
-    tbd: { name: '還沒決定', icon: ['kkkkkkkkk', 'kqqhhhqqk', 'kqhqqqhQk', 'kqqqqhqQk', 'kqqqhqqQk', 'kqqqqqqQk', 'kqqqhqqQk', 'kkkkkkkkk'] },
+    // 12-10 第三個武器：香蕉皮（三片皮往下垂，上面褐色的蒂頭）
+    banana: { name: '香蕉皮', icon: ['....kmk....', '...knnnk...', '..knNnNnk..', '.knNknkNnk.', 'knNk.n.kNnk', 'knk.knk.knk', '.k...k...k.'] },
     chili: { name: '辣椒醬', textX: 56, icon: ['.kkkkkkkkkkk....kk.', 'kSWBYYYYWSLSkkkkRRk', 'kSWBYrrYWSSSSSLSRrk', 'kSWBrrYYWSSSSSSSRRk', 'kSWBYYYYWSSSSSSSRrk', 'kSWBYYYYWSSSkkkkRRk', '.kkkkkkkkkkk....kk.'] },
   };
-  const WEAPON_COL = { k: '#202030', y: '#f8c060', o: '#e07828', b: '#58a8f0', w: '#d8f4ff', R: '#e83020', S: '#a01810', L: '#e86048', W: '#f4f4ec', B: '#2a78d8', Y: '#f8e040', r: '#e02818', q: '#f0b040', Q: '#b87818', h: '#ffffff' };
+  const WEAPON_COL = { k: '#202030', y: '#f8c060', o: '#e07828', b: '#58a8f0', w: '#d8f4ff', R: '#e83020', S: '#a01810', L: '#e86048', W: '#f4f4ec', B: '#2a78d8', Y: '#f8e040', r: '#e02818', n: '#f8d838', N: '#d0a020', m: '#5a3a10' };
   // 武器圖示畫到別的畫布上（換武器按鈕、解鎖動畫、教學圖）。reveal：從左邊開始有幾成變成彩色，其餘是黑影
   function drawIcon(c, name, x, y, k = 1, reveal = 1) {
     const icon = WEAPONS[name].icon;
@@ -1160,7 +1305,7 @@
     }));
   }
   function drawWeapon() {
-    const w = WEAPONS[CHILI ? 'chili' : 'water'];
+    const w = WEAPONS[C.weapon] || WEAPONS.water;
     w.icon.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(34 + i, 3 + j, 1, 1, WEAPON_COL[ch]); }));
     tinyText(w.name, w.textX || 47, 2, '#ffffff'); // 和愛心同一排（愛心 y 4～9，字 8 格高 y 2～9，底對齊愛心）
   }
@@ -1173,6 +1318,10 @@
     // 辣椒醬版：辣＝辛＋束；椒＝木＋叔（尗、又）；醬＝將（爿、夕、寸）＋酉
     辣: ['.#....#..', '###.#####', '#.#..###.', '###..#.#.', '.#...###.', '###...#..', '.#...###.', '.#..#.#.#'],
     椒: ['.#...#....', '###..#####', '.#...#...#', '.##.###..#', '##...#.#.#', '.#..###.#.', '.#...#.#.#', '.#..##....'],
+    // 12-10 香蕉皮：香＝禾＋日；蕉＝艹＋隹＋灬；皮＝广形＋又
+    香: ['.....##..', '#########', '.##.#.##.', '..#####..', '..#...#..', '..#####..', '..#...#..', '..#####..'],
+    蕉: ['..#...#..', '#########', '.#...#...', '#.#.#####', '..#..#...', '..#.#####', '.........', '.#.#.#.#.'],
+    皮: ['....#....', '.########', '.#..#..##', '.#..#....', '.#######.', '.#.#..#..', '#...##...', '#.##..##.'],
     醬: ['.#.###.#.', '##.#.####', '.#..#..#.', '#.##..##.', '#########', '.#.#.#.#.', '.#.###.#.', '.#######.'],
   };
   function tinyText(str, x, y, color) {
@@ -1305,10 +1454,20 @@
     },
     busted: { head: '警察逮捕\n辣椒醬怪客', sub: '路人慘遭免費加辣，警方循線破門', cap: '警方破門瞬間' },
   };
+  // 12-10 香蕉皮版的被抓、通關報紙
+  const ENDINGS_BANANA = {
+    clear: {
+      'ㄅ': { head: '香蕉皮怪客\n滑出無菸街道', sub: '凌晨街頭一片清新……只是地上有點滑', cap: '本報記者凌晨攝於街頭' },
+      'ㄆ': { head: '神秘無人機\n天降香蕉皮', sub: '菸味少了一大半，民眾：走路要看地上', cap: '本報記者凌晨攝於街頭' },
+      'ㄇ': { head: '神秘無人機\n亂丟香蕉皮', sub: '抽菸的阿伯：我怎麼躺在地上？', cap: '本報記者凌晨攝於街頭' },
+      low: { head: '街頭驚現\n大量香蕉皮？', sub: '清潔隊：這不在我們的工作範圍', cap: '本報記者凌晨攝於街頭' },
+    },
+    busted: { head: '警察逮捕\n香蕉皮怪客', sub: '路人頭上接連出現香蕉皮，警方循線破門', cap: '警方破門瞬間' },
+  };
   const CRASH_OTHER = { head: '無人機墜落街頭', sub: '原因還在調查中', cap: '事發現場' };
   function endingText(ending, pct) {
     if (!ending || ending.kind === 'crash') return ENDINGS.crash[ending && ending.cause] || CRASH_OTHER;
-    const book = CHILI ? ENDINGS_CHILI : ENDINGS;
+    const book = CHILI ? ENDINGS_CHILI : BANANA ? ENDINGS_BANANA : ENDINGS;
     if (ending.kind === 'clear') return book.clear[gradeFor(pct)] || book.clear.low; // ㄈ、ㄉ 是「路過？」（辣椒醬：神秘辣椒醬？）
     return book[ending.kind];
   }
@@ -1750,6 +1909,7 @@
   }
   function stream(s, tx, ty) {
     const d = s.drone;
+    if (C.weapon === 'banana') d.x = tx - C.droneW / 2; // 香蕉皮只會垂直掉：教學圖上把無人機擺在目標正上方
     const ox = d.x + C.droneW / 2;
     const oy = d.y + C.droneH - 2;
     const len = Math.hypot(tx - ox, ty - oy);
@@ -1763,7 +1923,7 @@
   const TUTORIAL = [
     {
       title: '操作方式',
-      text: () => (isTouch() ? ['左手：左半邊按住拖，無人機往那邊飛', '右手：右半邊按住往一個方向推，就往那邊' + (CHILI ? '噴辣椒醬' : '噴水')] : ['WASD：移動', '滑鼠瞄準，按左鍵' + (CHILI ? '噴辣椒醬' : '噴水') + '（按住連射）']),
+      text: () => (isTouch() ? ['左手：左半邊按住拖，無人機往那邊飛', BANANA ? '右手：右半邊按一下，香蕉皮從無人機正下方掉下去' : '右手：右半邊按住往一個方向推，就往那邊' + VERB()] : ['WASD：移動', BANANA ? '按左鍵丟香蕉皮，從無人機正下方掉下去' : '滑鼠瞄準，按左鍵' + VERB() + '（按住連射）']),
       draw() {
         const s = photoScene({ time: 5, scrollX: 400 }, { mode: 'play' });
         s.drone = { x: 70, y: 50, vy: 0 };
@@ -1779,7 +1939,7 @@
           ring(206, 124, 18, 'rgba(160,220,255,0.9)');
           ctx.fillStyle = 'rgba(160,220,255,0.95)';
           ctx.fillRect(210, 128, 8, 8);
-          tag(CHILI ? '噴辣椒醬' : '噴水', CHILI ? 184 : 192, 90);
+          tag(VERB(), VERB().length > 2 ? 184 : 192, 90);
         } else {
           // 大一點的 WASD 鍵帽
           for (const [k, x, y] of [['W', 26, 96], ['A', 8, 114], ['S', 26, 114], ['D', 44, 114]]) {
@@ -1893,7 +2053,7 @@
     else setMode('title');
   }
   // ---------- 換武器（12-10）：封面和報紙上各一排三個圖示（水槍、辣椒醬、還沒決定），沒解鎖的是黑影 ----------
-  const ORDER = ['water', 'chili', 'tbd'];
+  const ORDER = ['water', 'chili', 'banana'];
   function weaponButtons() {
     return [...document.querySelectorAll('[data-weapon]')].filter((b) => b && b.dataset && ORDER.includes(b.dataset.weapon));
   }
@@ -1903,7 +2063,7 @@
       const open = unlocked(name);
       btn.classList.toggle('on', name === C.weapon);
       btn.classList.toggle('locked', !open);
-      const say = !open ? '還沒解鎖' : name === 'tbd' ? '還沒決定，敬請期待' : WEAPONS[name].name;
+      const say = open ? WEAPONS[name].name : '還沒解鎖';
       if (btn.setAttribute) {
         btn.setAttribute('aria-label', say);
         btn.setAttribute('title', say);
@@ -1916,24 +2076,50 @@
       drawIcon(c, name, Math.floor((cv.width - icon[0].length) / 2), Math.floor((cv.height - icon.length) / 2), 1, open ? 1 : 0);
     }
   }
+  // 換畫面上的樣子（顏色、水柱長度），不存檔
+  function setLook(name) {
+    CHILI = name === 'chili';
+    BANANA = name === 'banana';
+    Object.assign(PAL, colFor(name));
+    STREAM = streamLen();
+  }
+  // 教學圖示範別的武器：暫時換過去，畫完換回來
+  function withWeapon(name, fn) {
+    const keep = C.weapon;
+    C.weapon = name;
+    setLook(name);
+    try {
+      fn();
+    } finally {
+      C.weapon = keep;
+      setLook(keep);
+    }
+  }
   function useWeapon(name) {
     C.weapon = name;
-    CHILI = name === 'chili';
-    Object.assign(PAL, CHILI ? SAUCE_COL : WATER_COL);
-    STREAM = streamLen();
+    coverPick = name;
+    setLook(name);
     best = readBest();
     for (const el of document.querySelectorAll('[data-best]')) el.textContent = fmt(best);
-    const say = (sel, water, chili) => { for (const el of document.querySelectorAll(sel)) el.textContent = CHILI ? chili : water; };
-    say('[data-verb]', '射水', '噴辣椒醬');
-    say('[data-verb-short]', '射水', '噴醬');
-    say('[data-ad]', '會噴水', '不怕辣');
+    const say = (sel, water, chili, banana) => { for (const el of document.querySelectorAll(sel)) el.textContent = CHILI ? chili : BANANA ? banana : water; };
+    say('[data-verb]', '射水', '噴辣椒醬', '丟香蕉皮');
+    say('[data-verb-short]', '射水', '噴醬', '丟香蕉');
+    say('[data-ad]', '會噴水', '不怕辣', '不怕滑');
     paintPicker();
+    lockTitle();
   }
   useWeapon(C.weapon);
+  function saveWeapon() {
+    try {
+      localStorage.setItem(WEAPON_KEY, C.weapon);
+    } catch (e) {
+      /* 存不進去，下次打開又是水槍 */
+    }
+  }
   function pickWeapon(btn) {
     const name = btn.dataset.weapon;
-    if (!unlocked(name) || name === 'tbd') {
-      // 黑影、還沒決定的：抖一下，不換
+    if (!unlocked(name)) {
+      // 黑影：抖一下，不換
       btn.classList.remove('nope');
       if (btn.offsetWidth !== undefined) void btn.offsetWidth; // 重播抖動
       btn.classList.add('nope');
@@ -1942,14 +2128,32 @@
     }
     if (name === C.weapon) return;
     useWeapon(name);
-    try {
-      localStorage.setItem(WEAPON_KEY, C.weapon);
-    } catch (e) {
-      /* 存不進去，下次打開又是水槍 */
-    }
+    saveWeapon();
     sfx('shoot');
   }
   for (const btn of weaponButtons()) btn.addEventListener('click', () => pickWeapon(btn));
+  // 封面：無人機兩邊的 ＜ ＞，換一台無人機（換武器）。還沒解鎖的也看得到，但是黑影、不能開始
+  function lockTitle() {
+    const el = screens.title;
+    if (el && el.classList) el.classList.toggle('locked', !unlocked(coverPick));
+  }
+  function coverStep(dir) {
+    const i = ORDER.indexOf(coverPick);
+    coverPick = ORDER[(i + dir + ORDER.length) % ORDER.length];
+    cardAt = performance.now();
+    if (unlocked(coverPick)) {
+      useWeapon(coverPick);
+      saveWeapon();
+      sfx('shoot');
+    } else {
+      sfx('oops');
+    }
+    lockTitle();
+  }
+  for (const [id, dir] of [['wpnPrev', -1], ['wpnNext', 1]]) {
+    const b = document.getElementById(id);
+    if (b) b.addEventListener('click', () => coverStep(dir));
+  }
 
   // ---------- 解鎖新武器（12-10）：報紙拍下去 → 黑影慢慢變成彩色 → 點一下 → 換武器的教學 → 回到報紙 ----------
   const UNLOCK_ANIM = 1600; // 毫秒：先抖一下黑影，再從左到右變成彩色
@@ -1958,10 +2162,13 @@
   function markUnlocks(cleared) {
     const fresh = [];
     if (!unlocked('chili')) fresh.push('chili');
-    if (cleared && !unlocked('tbd')) fresh.push('tbd');
+    if (cleared && !unlocked('banana')) fresh.push('banana');
     store(PLAYED_KEY);
     if (cleared) store(CLEARED_KEY);
-    if (fresh.length) paintPicker();
+    if (fresh.length) {
+      paintPicker();
+      lockTitle();
+    }
     return fresh;
   }
   function openUnlock() {
@@ -1994,7 +2201,7 @@
     const t = (now - unlockAt) / 1000;
     const nameEl = document.querySelector('[data-unlock-name]');
     const done = t >= UNLOCK_ANIM / 1000;
-    if (nameEl) nameEl.textContent = done ? unlockShown.map((n) => (n === 'tbd' ? '？？？（還沒決定）' : WEAPONS[n].name)).join('、') : '';
+    if (nameEl) nameEl.textContent = done ? unlockShown.map((n) => WEAPONS[n].name).join('、') : '';
     if (t >= 0.5 && !unlockRevealed) {
       unlockRevealed = true;
       sfx('hit');
@@ -2033,22 +2240,23 @@
       x += sizes[idx] + gap;
     });
   }
-  // 換武器的教學：一張圖，畫出封面上那排武器按鈕，圈起來
+  // 換武器的教學：一張圖，示範剛解鎖的武器；無人機兩邊標出 ＜ ＞，左下畫報紙上那排武器圖示
   const WEAPON_TUT = [
     {
       title: '可以換武器了',
-      text: () => ['封面和報紙上的武器圖示，點一下就換', '每種武器的最高分分開記'],
+      text: () => ['封面：點無人機兩邊的 ＜ ＞ 換武器', '報紙上的圖示也能換，最高分分開記'],
       draw() {
         const s = photoScene({ time: 30, scrollX: 1100 }, { mode: 'play' });
         s.drone = { x: 24, y: 24, vy: 0 };
         const p = person(1, 196, 2);
         s.smokers = [p];
-        const was = CHILI;
-        const newest = unlockShown.includes('chili') || !was;
-        if (newest && !was) { CHILI = true; Object.assign(PAL, SAUCE_COL); STREAM = streamLen(); } // 圖上示範新武器
-        stream(s, p.x + 4, p.y + 8);
-        renderGame(s, { photo: true, drone: true });
-        if (newest && !was) { CHILI = false; Object.assign(PAL, WATER_COL); STREAM = streamLen(); }
+        const demo = unlockShown[unlockShown.length - 1] || C.weapon; // 圖上示範剛解鎖的武器
+        withWeapon(demo, () => {
+          stream(s, p.x + 4, p.y + 8);
+          renderGame(s, { photo: true, drone: true });
+        });
+        tag('＜', Math.round(s.drone.x) - 24, Math.round(s.drone.y) - 3);
+        tag('＞', Math.round(s.drone.x) + C.droneW + 9, Math.round(s.drone.y) - 3);
         // 左下角畫一排和封面一樣的三個按鈕（不擋到無人機、抽菸的人）
         const bw = 25;
         const x0 = 14;
