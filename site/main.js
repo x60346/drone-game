@@ -2253,23 +2253,47 @@
     });
   }
   // 換武器的教學：一張圖，示範剛解鎖的武器；無人機兩邊標出 ＜ ＞，左下畫報紙上那排武器圖示
+  // 封面的 ＜ ＞（和 index.html #title .arrow 同一個圖、同一個位置）
+  const ARROW_L = ['....kk', '...kYk', '..kyyk', '.kyyyk', 'kyyyyk', '.kyyyk', '..kyyk', '...kyk', '....kk'];
+  const ARROW_R = ARROW_L.map((r) => [...r].reverse().join(''));
+  const ARROW_COL = { k: '#203048', y: '#f8c040', Y: '#fff0b0' };
+  const ARROW_Y = 83;
+  // 教學圖上的武器介紹卡（和封面的卡同一個樣子）
+  function tutCard(name, x, y) {
+    const icon = WEAPONS[name].icon;
+    const w = 12 + icon[0].length * 2 + 64;
+    rect(x, y, w, 32, '#f8f0d8');
+    rect(x + 1, y + 1, w - 2, 30, '#18223a');
+    drawIcon(ctx, name, x + 6, y + Math.round((32 - icon.length * 2) / 2), 2);
+    const tx = x + 12 + icon[0].length * 2;
+    label(WEAPONS[name].name, tx, y + 3, '#f8c040', 11);
+    label('難易度', tx, y + 17, '#ffffff', 11);
+    for (let i = 0; i < 3; i++) pix(ctx, STAR, {}, tx + 37 + i * 7, y + 20, i < DIFF[name] ? '#f8c040' : '#4a5470');
+  }
   const WEAPON_TUT = [
     {
       title: '可以換武器了',
       text: () => ['封面：點無人機兩邊的 ＜ ＞ 換武器', '報紙上的圖示也能換，最高分分開記'],
+      // 12-10 試玩：照改過的封面重畫（黃昏街景、無人機、兩邊的黃色三角形、左邊的武器介紹卡）
       draw() {
-        const s = photoScene({ time: 30, scrollX: 1100 }, { mode: 'play' });
-        s.drone = { x: 24, y: 24, vy: 0 };
-        const p = person(1, 196, 2);
-        s.smokers = [p];
         const demo = unlockShown[unlockShown.length - 1] || C.weapon; // 圖上示範剛解鎖的武器
-        withWeapon(demo, () => {
-          stream(s, p.x + 4, p.y + 8);
-          renderGame(s, { photo: true, drone: true });
-        });
-        tag('＜', Math.round(s.drone.x) - 24, Math.round(s.drone.y) - 3);
-        tag('＞', Math.round(s.drone.x) + C.droneW + 9, Math.round(s.drone.y) - 3);
-        // 左下角畫一排和封面一樣的三個按鈕（不擋到無人機、抽菸的人）
+        const keepPick = coverPick;
+        coverPick = demo;
+        try {
+          withWeapon(demo, () => {
+            S.setAmbient(1);
+            S.drawStreet(ctx, 600, S.THEMES.dusk);
+            drawCoverDrone(0.4);
+          });
+        } finally {
+          coverPick = keepPick;
+        }
+        pix(ctx, ARROW_L, ARROW_COL, 168, ARROW_Y);
+        pix(ctx, ARROW_R, ARROW_COL, 198, ARROW_Y);
+        box({ x: 166, y: 72, w: 40, h: 22 }, '#ff4040');
+        tag('點 ＜ ＞ 換武器', 122, 46, '#c02020');
+        tutCard(demo, 6, 74);
+        // 左下角：報紙上的三個圖示
         const bw = 25;
         const x0 = 14;
         const y0 = 138;
@@ -2282,7 +2306,7 @@
           drawIcon(ctx, n, x + Math.floor((bw - icon[0].length) / 2), y0 + Math.floor((13 - icon.length) / 2), 1, unlocked(n) ? 1 : 0);
         });
         box({ x: x0, y: y0, w: bw * 3 + 4, h: 13 }, '#ff4040');
-        tag('點一下換武器', x0, y0 - 22, '#c02020');
+        tag('報紙上也能換', x0 + bw * 3 + 14, y0 - 1, '#c02020');
       },
     },
   ];
