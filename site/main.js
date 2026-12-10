@@ -1309,7 +1309,7 @@
   function endingText(ending, pct) {
     if (!ending || ending.kind === 'crash') return ENDINGS.crash[ending && ending.cause] || CRASH_OTHER;
     const book = CHILI ? ENDINGS_CHILI : ENDINGS;
-    if (ending.kind === 'clear') return book.clear[gradeFor(pct)] || book.clear.low; // ㄇ、ㄈ、ㄉ 都是「路過？」
+    if (ending.kind === 'clear') return book.clear[gradeFor(pct)] || book.clear.low; // ㄈ、ㄉ 是「路過？」（辣椒醬：神秘辣椒醬？）
     return book[ending.kind];
   }
 
