@@ -209,6 +209,8 @@ const ALL_MUTANTS = [
   ["12-10 香蕉皮要通關才解鎖","main","if (cleared) store(CLEARED_KEY);","store(CLEARED_KEY);"],
   ["12-10 報紙上點解鎖的武器會換","main","    if (!unlocked(name)) {\n      // 黑影","    if (true) {\n      // 黑影"],
   ['12-10 香蕉皮垂直掉（不看準心）', 'core', 'return { vx: 0, vy: v0, g, t:', 'return { vx: 30, vy: v0, g, t:'],
+  ['12-10 網址 ?reset 清掉解鎖', 'main', 'for (const k of [PLAYED_KEY, CLEARED_KEY, WEAPON_KEY]) localStorage.removeItem(k);', ''],
+  ['12-10 舊玩家自動解鎖只做一次', 'main', 'if (localStorage.getItem(MIGRATED_KEY) === null) {', 'if (true) {'],
   ['12-10 香蕉皮局：抽菸的人左邊不放障礙物', 'core', "const bananaBlocked = (a, b, l, r) => C.weapon === 'banana' &&", 'const bananaBlocked = (a, b, l, r) => false &&'],
   ['12-10 香蕉皮局：先出現的人左邊不放新障礙物', 'core', ' || bananaClashObstacle(s, o)) {', ') {'],
   ['12-10 香蕉皮局：等障礙物過去不重抽', 'core', '      s.waitScene = scene;\n', ''],

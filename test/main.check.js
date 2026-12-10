@@ -32,7 +32,7 @@ function listeners() {
 
 // 開一個「分頁」。storage 可以讓兩個分頁共用，模擬同一個瀏覽器。
 // fresh：第一次玩（還沒看過教學、辣椒醬還沒解鎖）。其他測試預設已經看過教學、玩過一次（辣椒醬解鎖了）。
-function boot(storage = new Map(), fresh = false) {
+function boot(storage = new Map(), fresh = false, search = '?seed=5') {
   if (!fresh && !storage.has('smoke-patrol-tutorial')) storage.set('smoke-patrol-tutorial', '1');
   if (!fresh && !storage.has('smoke-patrol-played')) storage.set('smoke-patrol-played', '1');
   if (!fresh && !storage.has('smoke-patrol-cleared')) storage.set('smoke-patrol-cleared', '1'); // 預設三種武器都解鎖了
@@ -73,12 +73,15 @@ function boot(storage = new Map(), fresh = false) {
     localStorage: {
       getItem: (k) => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
     },
   };
+  const urlBox = {}; // 網址被換成什麼（?reset 之後）
   const sandbox = {
     window: win,
     document: doc,
-    location: { search: '?seed=5' },
+    location: { search, pathname: '/site/' },
+    history: { replaceState: (a, b, url) => (urlBox.url = url) },
     localStorage: win.localStorage,
     performance: { now: () => now },
     requestAnimationFrame: (cb) => (rafCb = cb),
@@ -87,6 +90,7 @@ function boot(storage = new Map(), fresh = false) {
   };
   vm.runInNewContext(MAIN, sandbox);
   const tab = {
+    urlBox,
     win,
     doc,
     stage,
@@ -748,4 +752,17 @@ test('12-10 之前存過香蕉皮最高分的人，香蕉皮直接解鎖', async
   const t = boot(storage, true);
   assert.equal(G.C.weapon, 'banana');
   assert.ok(!t.btn('banana').classList.contains('locked'));
+});
+
+test('12-10 網址加 ?reset：武器回到沒解鎖，最高分留著，網址拿掉 ?reset', () => {
+  const storage = new Map([['smoke-patrol-tutorial', '1'], ['smoke-patrol-played', '1'], ['smoke-patrol-cleared', '1'], ['smoke-patrol-weapon', 'banana'], ['smoke-patrol-best-smog', '74'], ['smoke-patrol-best-banana', '20']]);
+  const t = boot(storage, true, '?reset');
+  assert.equal(G.C.weapon, 'water');
+  assert.ok(t.btn('chili').classList.contains('locked'), '辣椒醬鎖起來');
+  assert.ok(t.btn('banana').classList.contains('locked'), '香蕉皮鎖起來（有香蕉皮最高分也不會自動解鎖）');
+  assert.equal(storage.get('smoke-patrol-best-smog'), '74');
+  assert.equal(storage.get('smoke-patrol-best-banana'), '20');
+  assert.equal(t.urlBox.url, '/site/');
+  const again = boot(storage, true); // 重新整理（沒有 ?reset）：還是沒解鎖
+  assert.ok(again.btn('chili').classList.contains('locked'), '重新整理後不會又自動解鎖');
 });
