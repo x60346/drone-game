@@ -1015,13 +1015,14 @@
     const ox = x + C.droneW / 2;
     const oy = y + C.droneH - 2;
     if (BANANA) {
-      // 香蕉皮：一片一片從正下方掉下去，地上攤著一片
+      // 香蕉皮：一片一片從正下方掉下去，跟著街道往左（街道每秒捲 20），落地攤著繼續往左
+      const FALL = 1 / 0.9; // 一片掉多久（秒）
       for (let i = 0; i < 3; i++) {
         const k = (t * 0.9 + i / 3) % 1;
         const py = oy + (G.LANES[1] - 4 - oy) * k * k;
-        pix(ctx, Math.floor(py / 7) % 2 ? PEEL : [...PEEL].reverse(), PEEL_COL, ox - 3, py);
+        pix(ctx, Math.floor(py / 7) % 2 ? PEEL : [...PEEL].reverse(), PEEL_COL, ox - 3 - 20 * k * FALL, py);
+        pix(ctx, PEEL_FLAT, PEEL_COL, ox - 3 - 20 * FALL - 20 * k * FALL, G.LANES[1] - 2); // 上一片已經落地
       }
-      pix(ctx, PEEL_FLAT, PEEL_COL, ox - 3, G.LANES[1] - 2);
       S.drawSprite(ctx, frame, x, y, { outline: true });
       drawLoad(ctx, coverPick, x, y);
       return;

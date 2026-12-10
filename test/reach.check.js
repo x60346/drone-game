@@ -41,7 +41,7 @@ function tryShot(base, i, dx, dy, aimX, aimY) {
   const ox = dx + C.droneW / 2;
   const oy = dy + C.droneH - 2;
   const v = G.launch(ox, oy, aimX, aimY); // 和遊戲一樣：辣椒醬會往下掉，角度照準心算
-  s.waters.push({ x: ox, y: oy, vx: v.vx, vy: v.vy, g: v.g, ox, oy });
+  s.waters.push({ x: ox, y: oy, vx: v.vx, vy: v.vy, g: v.g, ground: v.ground, ox, oy });
   const id = base.smokers[i].id; // 用 id 找人：掉下去的這段時間前面有人走出畫面，陣列的位置會變（香蕉皮掉得慢才會遇到）
   for (let k = 0; k < 90 && s.waters.length && s.mode === 'play'; k++) G.step(s, idle);
   const p = s.smokers.find((q) => q.id === id);
