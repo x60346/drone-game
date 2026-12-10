@@ -275,6 +275,25 @@
   .tut-text { font-size: calc(var(--ps) * 8px); line-height: 1.35; }
   .tut-text div + div { color: var(--accent); }
   #tutorial .hint { font-size: calc(var(--ps) * 7px); }
+  /* 12-10 換武器：三個圖示按鈕（1 格圖 ＝ --wu），選中的是黃底；沒解鎖的灰底黑影；點了不能換的會抖一下 */
+  .weapons { --wu: calc(var(--s) * 1px); display: flex; gap: calc(var(--wu) * 2); }
+  .wpn { padding: calc(var(--wu) * 2) calc(var(--wu) * 2); line-height: 0; background: var(--ink); border: calc(var(--wu)) solid var(--shade);
+    box-shadow: var(--wu) var(--wu) 0 var(--shade); cursor: pointer; }
+  .wpn canvas { display: block; width: calc(var(--wu) * 21); height: calc(var(--wu) * 9); image-rendering: pixelated; }
+  .wpn.on { background: var(--accent); }
+  .wpn.locked { background: #a8a49a; cursor: default; }
+  .wpn.nope { animation: nope .3s steps(6); }
+  @keyframes nope { 33% { transform: translateX(calc(var(--wu) * -2)); } 66% { transform: translateX(calc(var(--wu) * 2)); } }
+  /* 報紙上：左下角，和右下的「再玩一次」對稱 */
+  #over .over-weapons { --wu: calc(var(--ps) * 1.5px); position: absolute; left: calc(var(--ps) * 4px); bottom: calc(var(--ps) * 2px); z-index: 2; }
+  @media (orientation: portrait) {
+    html.touch #over .over-weapons { left: 50%; transform: translateX(-50%); bottom: calc(var(--ps) * 28px); }
+  }
+  #unlock { position: fixed; inset: 0; z-index: 5; font-size: calc(var(--ps) * 12px); gap: calc(var(--ps) * 4px); background: rgba(16, 24, 40, .93); }
+  #unlock .unlock-title { font-size: calc(var(--ps) * 20px); }
+  #unlockImg { width: calc(var(--ps) * 180px); height: calc(var(--ps) * 60px); image-rendering: pixelated; }
+  .unlock-name { font-size: calc(var(--ps) * 12px); min-height: 1.4em; padding: calc(var(--ps) * 2px) 0; }
+  #unlock .hint { font-size: calc(var(--ps) * 8px); }
   #stick, #knob, #aimStick, #aimKnob { position: fixed; border-radius: 50%; pointer-events: none; display: none; z-index: 3; }
   #stick, #aimStick { width: 96px; height: 96px; margin: -48px 0 0 -48px; border: 3px solid rgba(248, 240, 216, .7); background: rgba(16, 24, 40, .35); }
   #knob, #aimKnob { width: 44px; height: 44px; margin: -22px 0 0 -22px; background: rgba(248, 240, 216, .85); border: 3px solid #203048; }
@@ -310,7 +329,8 @@
       <div class="hint start"><span class="mouse-only">點一下或按空白鍵開始</span><span class="touch-only">點一下開始</span></div>
       <div class="row">
         <span class="best">最高分 <span data-best>0</span></span>
-        <button id="weaponBtn" class="btn" type="button">武器：水槍</button>
+        <!-- 12-10：換武器改成三個圖示（水槍、辣椒醬、還沒決定），沒解鎖的是黑影 -->
+        <div class="weapons" role="group" aria-label="換武器"><button class="wpn" type="button" data-weapon="water"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="chili"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="tbd"><canvas width="21" height="9"></canvas></button></div>
         <button id="howBtn" class="btn" type="button">怎麼玩</button>
       </div>
       <p class="keys-line mouse-only">方向鍵／WASD 移動・滑鼠瞄準・左鍵<span data-verb>射水</span>（按住連射）・Esc／P 暫停</p>
@@ -343,7 +363,16 @@
       </div>
       <p class="ads">【分類廣告】徵無人機駕駛，<span data-ad>會噴水</span>佳｜巷口雜貨店收舊報紙</p>
     </div>
+    <div class="weapons over-weapons" role="group" aria-label="換武器"><button class="wpn" type="button" data-weapon="water"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="chili"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="tbd"><canvas width="21" height="9"></canvas></button></div>
     <div class="again"><span class="mouse-only">點一下或按空白鍵再玩一次</span><span class="touch-only">點一下再玩一次</span></div>
+  </div>
+
+  <!-- 12-10 解鎖新武器：報紙拍下去之後，黑影慢慢變成彩色 -->
+  <div class="screen" id="unlock" hidden>
+    <h2 class="unlock-title">新武器解鎖！</h2>
+    <canvas id="unlockImg" width="120" height="40"></canvas>
+    <div class="unlock-name" data-unlock-name></div>
+    <div class="hint" data-unlock-next>點一下繼續</div>
   </div>
 
   <div class="screen" id="tutorial" hidden>

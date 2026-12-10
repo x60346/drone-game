@@ -203,6 +203,15 @@ const ALL_MUTANTS = [
   ['12-09 換武器後顯示那個武器的最高分', 'main', 'STREAM = streamLen();\n    best = readBest();', 'STREAM = streamLen();'],
   ['12-10 辣椒醬的報紙寫辣椒醬的事', 'main', 'const book = CHILI ? ENDINGS_CHILI : ENDINGS;', 'const book = ENDINGS;'],
   ['12-10 辣椒醬的被抓報紙也不一樣', 'main', "busted: { head: '警察逮捕\\n辣椒醬怪客'", "busted: { head: '警察逮捕\\n惡作劇慣犯'"],
+  ["12-10 辣椒醬要玩過一次才解鎖","main","(name === 'chili' && stored(PLAYED_KEY))","name === 'chili'"],
+  ["12-10 還沒決定要通關才解鎖","main","if (cleared) store(CLEARED_KEY);","store(CLEARED_KEY);"],
+  ["12-10 還沒決定不能選","main","if (!unlocked(name) || name === 'tbd') {","if (!unlocked(name)) {"],
+  ["12-10 報紙拍下去之後才跳解鎖","main","if (mode === 'over' && pendingUnlock.length && now - overShownAt > PAPER_LOCK) openUnlock();","if (mode === 'over' && pendingUnlock.length) openUnlock();"],
+  ["12-10 解鎖動畫還在播時點一下先變彩色","main","if (now - unlockAt < UNLOCK_ANIM) {","if (false) {"],
+  ["12-10 從教學回到報紙不用再等","main","    overShownAt = performance.now() - PAPER_LOCK - 1;\n",""],
+  ["12-10 解鎖時報紙還在後面","main","(k === 'over' && m === 'unlock')","false"],
+  ["12-10 之前玩過的人辣椒醬直接解鎖","main","!== null) store(PLAYED_KEY);","!== null) {}"],
+  ["12-10 解鎖過了不再跳","main","    if (!unlocked('chili')) fresh.push('chili');","    fresh.push('chili');"],
   ['E2 被抓動畫播完才結束', 'core', "if (s.overTimer >= (s.mode === 'busted' ? C.bustScene : 1.5)) {", 'if (s.overTimer >= 1.5) {'],
 ];
 const only = process.argv[2];
