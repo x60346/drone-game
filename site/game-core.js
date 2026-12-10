@@ -81,6 +81,7 @@
     deliverySpeed: 200, // 外送機車（12-08）：從後面（左邊）騎上來，比捲動最快時還快
     preview: 0.25, // 12-09：黃昏有時先出現夜晚的鹹酥雞攤、火鍋（抽菸的人仍在好噴的位置），晚上才不會突然看不懂
     bikerSpeed: 30, // 8+9 飆車族：12-09 試玩改成從前面（右邊）迎面騎過來；再加上捲動，衝得比路人快很多，但還來得及噴
+    bananaGap: 50, // 12-10：香蕉皮局，抽菸的人左邊 50 以內不放樹、燈、吊車、招牌（香蕉皮垂直掉，地面往左捲，要在他左上方丟，那裡有障礙物會被擋住）
     poleGap: 60, // 12-09：樹幹、燈桿左右各 60 以內只能有一邊有抽菸的人（噴一個、躲過、再噴另一個來不及）
     jogSpeed: 45, // 夜跑的人跑步速度（走路是 12）
     // 第四階段（E）：遊戲會結束
@@ -431,6 +432,21 @@
     }
     return false;
   }
+  // 12-10 香蕉皮局：抽菸的人（a～b，畫面 x）和固定障礙物不能太近。
+  // 香蕉皮從無人機正下方垂直掉，掉的時候地面往左捲，所以要在他「左上方」丟；那一帶有障礙物就丟不到
+  const FIXED = ['light', 'tree', 'crane', 'sign'];
+  const obstacleSpan = (o) => {
+    const rs = obstacleRects(o);
+    return [Math.min(...rs.map((q) => q.x)), Math.max(...rs.map((q) => q.x + q.w))];
+  };
+  const bananaBlocked = (a, b, l, r) => C.weapon === 'banana' && l < b + 8 && r > a - C.bananaGap;
+  function bananaClash(s, a, b) {
+    return s.obstacles.some((o) => FIXED.includes(o.type) && bananaBlocked(a, b, ...obstacleSpan(o)));
+  }
+  function bananaClashObstacle(s, o) {
+    const [l, r] = obstacleSpan(o);
+    return (s.marks || []).some((m) => bananaBlocked(m.a - s.scrollX, m.b - s.scrollX, l, r));
+  }
   // 每一種場景裡抽菸的人會在哪裡（相對於生出來的位置 W＋4）；飆車族往左衝得快，往前多算一段
   const SMOKER_SPAN = { lone: [0, 8], biker: [-60, 16], pair: [0, 20, true], bus: [0, 80] };
 
@@ -438,8 +454,15 @@
   function spawnSmoker(s) {
     const r = s.random;
     const phase = phaseAt(s.time);
-    const scene = pick(r, SCENES[phase]);
+    const scene = s.waitScene || pick(r, SCENES[phase]);
+    s.waitScene = null;
     const span = SMOKER_SPAN[scene];
+    if (span && bananaClash(s, W + 4 + span[0], W + 4 + span[1])) {
+      // 12-10 香蕉皮局：等障礙物過去，同一批人晚一點出現（不重抽，不然沒抽菸的路人一直插隊）
+      s.waitScene = scene;
+      s.nextSmokerAt = s.scrollX + 16;
+      return;
+    }
     if (span && poleClash(s, W + 4 + span[0], W + 4 + span[1], span[2])) {
       s.nextSmokerAt = s.scrollX + 16; // 等樹、紅綠燈另一邊的人過去再放
       return;
@@ -520,7 +543,7 @@
     // 12-09 試玩：晚上吊車黑黑的完全看不到 → 快天黑時就不放吊車，改放會發光的招牌
     if (type === 'crane' && s.time >= C.phase.night - C.noCraneBefore) type = 'sign';
     const o = { ...makeObstacle(type, r), x: W + 14, age: r() * 6 };
-    if (POLES.includes(type) && poleBothSides(s, o.x + 2)) {
+    if ((POLES.includes(type) && poleBothSides(s, o.x + 2)) || bananaClashObstacle(s, o)) {
       // 12-09：樹、紅綠燈會落在兩個抽菸的人中間 → 晚一點再放
       s.nextObstacleAt = s.scrollX + 16;
       return;
@@ -528,7 +551,8 @@
     s.obstacles.push(o);
     const phase = phaseAt(s.time);
     let shift = 0;
-    const side = phase === 'dusk' ? 'left' : 'right';
+    // 12-10 香蕉皮局：一律在樹的左邊（右邊的人要從樹上方丟，會被樹擋住）
+    const side = phase === 'dusk' || C.weapon === 'banana' ? 'left' : 'right';
     // 12-09：另一邊已經有抽菸的人時不下棋（看棋的人也是目標）
     const chessOk = () => !poleClash(s, side === 'left' ? o.x + CHESS_LEFT_SHIFT - 22 : o.x + 18, side === 'left' ? o.x + CHESS_LEFT_SHIFT - 14 : o.x + 44); // 看棋的人站的地方
     if (type === 'tree' && phase !== 'day' && r() < 0.4 && chessOk()) {
@@ -693,8 +717,7 @@
       if (t !== null && t < best.t) best = { t, kind, target };
     };
     // 煙圈會被水打散（P2），其他障礙物只會擋住水（O3）
-    // 12-10 香蕉皮從上面掉，穿過樹、招牌、鳥、煙圈（不然站在樹旁邊的人從上面永遠打不到）
-    if (C.weapon !== 'banana') for (const o of s.obstacles) for (const r of obstacleRects(o)) consider(sweepHit(x0 - move, y0, sx + move, sy, r, half), o.type === 'ring' ? 'pop' : 'block', o);
+    for (const o of s.obstacles) for (const r of obstacleRects(o)) consider(sweepHit(x0 - move, y0, sx + move, sy, r, half), o.type === 'ring' ? 'pop' : 'block', o);
     // 剛被打中的人（跑走的、滴水的）擋住水一下（T3、P1）：擋住的水在他身上濺開，不加分也不扣分
     const shielding = (p) => (p.state === 'fleeing' ? p.hitT : p.wetT) < C.shield;
     for (const p of s.smokers) {

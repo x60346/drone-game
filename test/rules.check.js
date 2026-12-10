@@ -116,7 +116,31 @@ test('12-10 香蕉皮：不管往哪裡瞄，都從無人機正下方垂直掉�
   C.weapon = keep;
 });
 
-test('12-10 香蕉皮從上面掉，穿過樹（樹旁邊的人也打得到）', (ctx) => {
+test('12-10 香蕉皮局抽菸的人不會變太少（等障礙物過去時，沒抽菸的路人不能一直插隊）', (ctx) => {
+  const keep = C.weapon;
+  ctx.after(() => { C.weapon = keep; });
+  const count = (w) => {
+    C.weapon = w;
+    let n = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = G.createGame(seed);
+      s.hp = 1e9;
+      const seen = new Set();
+      while (s.time < 90) {
+        G.step(s, idle());
+        s.inv = 1e9;
+        s.smokers.forEach((p) => seen.add(p));
+      }
+      n += seen.size;
+    }
+    return n;
+  };
+  const water = count('water');
+  const banana = count('banana');
+  assert.ok(banana > water * 0.8, `香蕉皮 ${banana} 人，水槍 ${water} 人`);
+});
+
+test('12-10 香蕉皮會被樹擋住', (ctx) => {
   const keep = C.weapon;
   ctx.after(() => { C.weapon = keep; });
   C.weapon = 'banana';
@@ -129,7 +153,39 @@ test('12-10 香蕉皮從上面掉，穿過樹（樹旁邊的人也打得到）',
   G.step(s, { ...idle(), fire: true, aimX: 0, aimY: 0 });
   const w = s.waters[0];
   run(s, idle(), 0.25);
-  assert.ok(!w.dead || w.y > top + 10, '沒有在樹頂被擋住');
+  assert.ok(!s.waters.includes(w), '香蕉皮在樹上被擋住');
+  assert.ok(w.y < top + 20, '沒有穿過樹往下掉：y=' + w.y);
+});
+
+test('12-10 香蕉皮局：抽菸的人出現時，左邊 bananaGap 以內沒有樹、燈、吊車、招牌（從上面丟得到）', (ctx) => {
+  const keep = C.weapon;
+  ctx.after(() => { C.weapon = keep; });
+  C.weapon = 'banana';
+  const FIXED = ['light', 'tree', 'crane', 'sign'];
+  let n = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    const s = G.createGame(seed);
+    s.hp = 1e9;
+    const seen = new Set();
+    for (let i = 0; i < Math.round(90 / DT); i++) {
+      G.step(s, idle());
+      s.inv = 1e9;
+      for (const p of s.smokers) {
+        if (seen.has(p)) continue;
+        seen.add(p);
+        if (p.move === 'ride' || p.group) continue; // 飆車族往左衝、排隊和下棋的另外排
+        n++;
+        for (const o of s.obstacles) {
+          if (!FIXED.includes(o.type)) continue;
+          const rs = G.obstacleRects(o);
+          const l = Math.min(...rs.map((q) => q.x));
+          const r = Math.max(...rs.map((q) => q.x + q.w));
+          assert.ok(!(l < p.x + 8 + 8 && r > p.x - C.bananaGap), `seed ${seed} 第 ${s.time.toFixed(1)} 秒：抽菸的人 x=${p.x.toFixed(0)}，${o.type} 在 ${l.toFixed(0)}～${r.toFixed(0)}`);
+        }
+      }
+    }
+  }
+  assert.ok(n > 100, '有足夠的人可以檢查：' + n);
 });
 
 test('12-10 香蕉皮一次丟一片：按住不放，0.3 秒才丟下一片', () => {
@@ -345,7 +401,7 @@ test('O1 吊車的鋼梁會晃動，幅度不超過 3 像素', () => {
   assert.ok(Math.max(...xs) - Math.min(...xs) <= 6);
 });
 
-test('O3 水彈打到障礙物會被擋住，不加分', { skip: C.weapon === 'banana' && '香蕉皮會穿過障礙物、煙圈（另外測）' }, () => {
+test('O3 水彈打到障礙物會被擋住，不加分', () => {
   const s = quiet();
   treeAt(s, 100, 70);
   smokerAt(s, 130); // 樹幹後面站著抽菸的人
@@ -362,7 +418,7 @@ test('O3 水彈打到障礙物會被擋住，不加分', { skip: C.weapon === 'b
   assert.equal(s2.score, C.hitScore);
 });
 
-test('O3 高速時水彈也不會穿過細細的吊車鋼索', { skip: C.weapon === 'banana' && '香蕉皮會穿過障礙物、煙圈（另外測）' }, () => {
+test('O3 高速時水彈也不會穿過細細的吊車鋼索', () => {
   for (const time of [0, 180]) {
     for (let x0 = 94; x0 <= 100; x0 += 0.5) {
       const s = quiet();
@@ -885,7 +941,7 @@ test('P2 煙圈不是瞄準無人機：只往正上方飄', () => {
   assert.ok(Math.abs(o.x - (100 - C.baseScroll * DT)) < 1e-9, '水平只跟著地面捲動');
 });
 
-test('P2 水可以打散煙圈，打散不加分；撞到煙圈扣血', { skip: C.weapon === 'banana' && '香蕉皮會穿過障礙物、煙圈（另外測）' }, () => {
+test('P2 水可以打散煙圈，打散不加分；撞到煙圈扣血', () => {
   const s = quiet();
   s.obstacles.push({ type: 'ring', x: 120, y: 60, age: 0 });
   flatShot(s, 90, 63);
@@ -983,7 +1039,7 @@ test('P4 場景：樹下下象棋、放學、公車站排隊（只有一個抽�
         counted.add(o);
         if (o.type === 'chess' || o.type === 'hotpot') {
           // 12-08：黃昏在樹幹左邊下棋，夜晚在右邊圍爐吃火鍋（12-09：黃昏有時也是火鍋，但還是在左邊）
-          const left = G.phaseAt(s.time) === 'dusk';
+          const left = G.phaseAt(s.time) === 'dusk' || C.weapon === 'banana'; // 12-10 香蕉皮局一律在左邊
           if (!left) assert.equal(o.type, 'hotpot');
           const tree = s.obstacles.find((q) => q.type === 'tree' && Math.abs((left ? q.x - 24 : q.x + 16) - o.x) < 1);
           assert.ok(tree, `棋桌在樹${left ? '左' : '右'}邊`);
@@ -1639,7 +1695,7 @@ test('汙染條 smog：整關一個都沒噴就是 0%；全部噴熄是 100%；�
 });
 
 test('12-09 試玩：一個都沒噴，不管飛到什麼時候墜毀或被抓，空氣品質都是 0%', () => {
-  for (const at of [10, 45, 75, 89]) {
+  for (const at of [15, 45, 75, 89]) {
     const s = G.createGame(5, { scoring: 'smog' });
     s.hp = 1e9;
     while (s.time < at) G.step(s, idle());
