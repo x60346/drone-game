@@ -201,6 +201,8 @@ const ALL_MUTANTS = [
   ['12-09 打開時用上次選的武器', 'main', "if (wpn === 'water' || wpn === 'chili') C.weapon = wpn;", ''],
   ['12-09 兩種武器的最高分分開', 'main', "(C.weapon === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog')", "('smoke-patrol-best-smog')"],
   ['12-09 換武器後顯示那個武器的最高分', 'main', 'STREAM = streamLen();\n    best = readBest();', 'STREAM = streamLen();'],
+  ['12-10 辣椒醬的報紙寫辣椒醬的事', 'main', 'const book = CHILI ? ENDINGS_CHILI : ENDINGS;', 'const book = ENDINGS;'],
+  ['12-10 辣椒醬的被抓報紙也不一樣', 'main', "busted: { head: '警察逮捕\\n辣椒醬怪客'", "busted: { head: '警察逮捕\\n惡作劇慣犯'"],
   ['E2 被抓動畫播完才結束', 'core', "if (s.overTimer >= (s.mode === 'busted' ? C.bustScene : 1.5)) {", 'if (s.overTimer >= 1.5) {'],
 ];
 const only = process.argv[2];

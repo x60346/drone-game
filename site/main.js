@@ -1234,11 +1234,22 @@
       ring: { head: '阿伯一口煙圈\n套走無人機', sub: '阿伯：這招我練了三十年', cap: '阿伯與他的戰利品' },
     },
   };
+  // 12-10 辣椒醬版：被抓、通關的報紙寫辣椒醬的事，不和水槍一樣（墜毀是撞到東西，兩種武器共用）
+  const ENDINGS_CHILI = {
+    clear: {
+      'ㄅ': { head: '辣椒醬怪客\n辣出無菸街道', sub: '凌晨街頭一片清新，抽菸的人辣到不敢再點菸', cap: '本報記者凌晨攝於街頭' },
+      'ㄆ': { head: '神秘無人機\n辣翻街頭', sub: '菸味少了一大半，民眾：有點嗆，但不是菸味', cap: '本報記者凌晨攝於街頭' },
+      'ㄇ': { head: '神秘無人機\n灑辣椒醬', sub: '菸味淡了一點，抽菸的阿伯：這根菸怎麼這麼辣？', cap: '本報記者凌晨攝於街頭' },
+      low: { head: '街頭驚現\n神秘辣椒醬？', sub: '地上多了幾灘紅紅的，沒人知道是從哪來的', cap: '本報記者凌晨攝於街頭' },
+    },
+    busted: { head: '警察逮捕\n辣椒醬怪客', sub: '路人接連被噴得滿臉辣椒醬，警方循線破門', cap: '警方破門瞬間' },
+  };
   const CRASH_OTHER = { head: '無人機墜落街頭', sub: '原因還在調查中', cap: '事發現場' };
   function endingText(ending, pct) {
     if (!ending || ending.kind === 'crash') return ENDINGS.crash[ending && ending.cause] || CRASH_OTHER;
-    if (ending.kind === 'clear') return ENDINGS.clear[gradeFor(pct)] || ENDINGS.clear.low; // ㄇ、ㄈ、ㄉ 都是「路過？」
-    return ENDINGS[ending.kind];
+    const book = CHILI ? ENDINGS_CHILI : ENDINGS;
+    if (ending.kind === 'clear') return book.clear[gradeFor(pct)] || book.clear.low; // ㄇ、ㄈ、ㄉ 都是「路過？」
+    return book[ending.kind];
   }
 
   // 照片：先在遊戲畫面上擺好一個場景畫出來，再裁一塊（可以放大 2 倍）貼到照片上

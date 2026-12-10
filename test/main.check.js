@@ -12,6 +12,10 @@ const G = require(path.join(__dirname, '..', 'site', 'game-core.js'));
 // 兩種武器都要測：WEAPON=chili node --test test/main.check.js（沒寫就是水槍）
 if (process.env.WEAPON) G.C.weapon = process.env.WEAPON;
 const START_WEAPON = G.C.weapon;
+// 12-10：被抓、通關的報紙標題兩種武器不同
+const HEAD = START_WEAPON === 'chili'
+  ? { 'ㄅ': '辣椒醬怪客辣出無菸街道', 'ㄆ': '神秘無人機辣翻街頭', 'ㄇ': '神秘無人機灑辣椒醬', low: '街頭驚現神秘辣椒醬？', busted: '警察逮捕辣椒醬怪客', lowSub: /紅紅的/ }
+  : { 'ㄅ': '神秘怪客造就無菸街道', 'ㄆ': '神秘無人機夜巡街頭', 'ㄇ': '神秘無人機出沒街頭', low: '神秘無人機路過？', busted: '警察逮捕惡作劇慣犯', lowSub: /雀躍/ };
 const BEST = START_WEAPON === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog'; // 兩種武器的最高分分開存
 const MAIN = fs.readFileSync(path.join(__dirname, '..', 'site', 'main.js'), 'utf8');
 
@@ -479,7 +483,7 @@ test('E5 通關：報紙寫通關標題；全部噴到是空氣品質 100%、ㄅ
     g.hp = 3;
   });
   assert.equal(storage.get(BEST), '100');
-  assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '神秘怪客造就無菸街道');
+  assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), HEAD['ㄅ']);
   assert.equal(t.score.textContent, '100%');
   assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄅ');
   assert.equal((t.others['[data-page]'] || {}).textContent, '號外！');
@@ -491,7 +495,7 @@ test('E5 被抓：報紙寫被抓的標題；報紙拍下去（1.3 秒）之前�
     g.mode = 'busted';
     g.ending = { kind: 'busted' };
   });
-  assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '警察逮捕惡作劇慣犯');
+  assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), HEAD.busted);
   t.wait(1200);
   t.key('keydown', 'Space');
   assert.equal(t.api.mode, 'over', '還在看報紙');
@@ -518,12 +522,12 @@ test('12-09 通關的報紙標題看級分：ㄅ造就無菸街道、ㄆ夜巡�
   const g = t.api.game;
   const head = () => t.others['[data-headline]'].textContent.replace(/\n/g, '');
   const sub = () => (t.others['[data-sub]'] || {}).textContent;
-  for (const [smog, want] of [[10, '神秘怪客造就無菸街道'], [11, '神秘無人機夜巡街頭'], [30, '神秘無人機夜巡街頭'], [31, '神秘無人機出沒街頭'], [60, '神秘無人機出沒街頭'], [61, '神秘無人機路過？'], [95, '神秘無人機路過？']]) {
+  for (const [smog, want] of [[10, HEAD['ㄅ']], [11, HEAD['ㄆ']], [30, HEAD['ㄆ']], [31, HEAD['ㄇ']], [60, HEAD['ㄇ']], [61, HEAD.low], [95, HEAD.low]]) {
     g.smog = smog;
     t.api.paper({ kind: 'clear' });
     assert.equal(head(), want, `空氣品質 ${100 - smog}%`);
   }
-  assert.match(sub(), /雀躍/);
+  assert.match(sub(), HEAD.lowSub);
   g.smog = 50;
   t.api.paper({ kind: 'crash', cause: 'tree' });
   assert.equal(head(), '行道樹結出怪果實', '墜毀不看級分');
@@ -567,4 +571,28 @@ test('12-09 封面可以換武器：水槍 ⇄ 辣椒醬，記住上次選的，
   assert.equal(G.C.weapon, 'water');
   assert.equal(t2.bests[0].textContent, '74%', '換回水槍，水槍的 74% 還在');
   assert.equal(storage.get('smoke-patrol-best-smog'), '74');
+});
+
+test('12-10 辣椒醬的被抓、通關報紙和水槍不一樣；墜毀的報紙兩種一樣', async (ctx) => {
+  ctx.after(() => { G.C.weapon = START_WEAPON; });
+  G.C.weapon = 'water';
+  const t = boot(new Map());
+  const g = t.api.game;
+  const read = (ending, smog) => {
+    g.smog = smog;
+    t.api.paper(ending);
+    return t.others['[data-headline]'].textContent.replace(/\n/g, '') + '／' + t.others['[data-sub]'].textContent;
+  };
+  const cases = [[{ kind: 'busted' }, 50], [{ kind: 'clear' }, 5], [{ kind: 'clear' }, 20], [{ kind: 'clear' }, 50], [{ kind: 'clear' }, 80], [{ kind: 'crash', cause: 'tree' }, 50]];
+  const water = cases.map(([e, s]) => read(e, s));
+  t.extras.weaponBtn.emit('click');
+  assert.equal(G.C.weapon, 'chili');
+  const chili = cases.map(([e, s]) => read(e, s));
+  for (let i = 0; i < 5; i++) {
+    assert.notEqual(chili[i], water[i], `第 ${i + 1} 種結局要不一樣`);
+    assert.match(chili[i], /辣/, `辣椒醬的報紙要寫到辣：${chili[i]}`);
+    assert.doesNotMatch(chili[i], /淋|落湯雞|下雨/, `辣椒醬的報紙不寫水：${chili[i]}`);
+  }
+  assert.match(chili[0], /^警察逮捕辣椒醬怪客／/);
+  assert.equal(chili[5], water[5], '墜毀兩種一樣');
 });
