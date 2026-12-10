@@ -3,6 +3,7 @@
 // 畫圖的部分換成什麼都不做的假函式，只看規則：點一下射一發、雙鍵、暫停繼續、兩個分頁的最高分。
 // 執行：node --test test/main.check.js
 const test = require('node:test');
+test.afterEach(() => { G.C.weapon = START_WEAPON; }); // 第一次玩（辣椒醬還沒解鎖）會換回水槍，每個測試完都換回來
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,9 +29,10 @@ function listeners() {
 }
 
 // 開一個「分頁」。storage 可以讓兩個分頁共用，模擬同一個瀏覽器。
-// fresh：第一次玩（還沒看過教學）。其他測試預設已經看過教學。
+// fresh：第一次玩（還沒看過教學、辣椒醬還沒解鎖）。其他測試預設已經看過教學、玩過一次（辣椒醬解鎖了）。
 function boot(storage = new Map(), fresh = false) {
   if (!fresh && !storage.has('smoke-patrol-tutorial')) storage.set('smoke-patrol-tutorial', '1');
+  if (!fresh && !storage.has('smoke-patrol-played')) storage.set('smoke-patrol-played', '1');
   let now = 1000;
   let rafCb = null;
   const noop = () => {};
@@ -40,20 +42,22 @@ function boot(storage = new Map(), fresh = false) {
     return { set, add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c), toggle: (c, on) => (on ?? !set.has(c)) ? set.add(c) : set.delete(c) };
   };
   const el = (extra = {}) => ({ hidden: false, textContent: '', style: { setProperty: noop }, classList: classes(), ...listeners(), ...extra });
-  const screens = { title: el(), paused: el(), over: el(), tutorial: el() };
+  const screens = { title: el(), paused: el(), over: el(), tutorial: el(), unlock: el() };
+  // 換武器的圖示：封面一排、報紙一排（12-10）
+  const wpns = ['cover', 'paper'].flatMap((where) => ['water', 'chili', 'tbd'].map((weapon) => el({ dataset: { weapon }, where })));
   const bests = [el(), el()];
   const score = el();
   const isNew = el();
   const others = {}; // 報紙、教學上的其他文字
   const canvas = el({ getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 720, height: 480 }) });
   const stage = el();
-  const extras = { stick: el(), knob: el(), aimStick: el(), aimKnob: el(), pauseBtn: el(), howBtn: el(), muteBtn: el(), weaponBtn: el() };
+  const extras = { stick: el(), knob: el(), aimStick: el(), aimKnob: el(), pauseBtn: el(), howBtn: el(), muteBtn: el() };
   const doc = {
     hidden: false,
     ...listeners(),
     documentElement: { classList: classes() },
     getElementById: (id) => ({ stage, game: canvas, ...screens, ...extras })[id],
-    querySelectorAll: (sel) => (sel === '[data-best]' ? bests : [(others[sel] = others[sel] || el())]),
+    querySelectorAll: (sel) => (sel === '[data-best]' ? bests : sel === '[data-weapon]' ? wpns : [(others[sel] = others[sel] || el())]),
     querySelector: (sel) => (sel === '[data-score]' ? score : sel === '[data-new]' ? isNew : (others[sel] = others[sel] || el())),
   };
   const Sprites = new Proxy({ THEMES: { day: {} }, mixTheme: () => ({}), loadFont: () => Promise.resolve(true) }, { get: (t, k) => (k in t ? t[k] : noop) });
@@ -84,6 +88,13 @@ function boot(storage = new Map(), fresh = false) {
     doc,
     stage,
     extras,
+    screens,
+    wpns,
+    // 點封面（或報紙）上的武器圖示
+    pick(weapon, where = 'cover') {
+      wpns.find((b) => b.dataset.weapon === weapon && b.where === where).emit('click');
+    },
+    btn: (weapon, where = 'cover') => wpns.find((b) => b.dataset.weapon === weapon && b.where === where),
     bests,
     isNew,
     score,
@@ -552,22 +563,23 @@ test('12-09 封面可以換武器：水槍 ⇄ 辣椒醬，記住上次選的，
   const storage = new Map([['smoke-patrol-best-smog', '74'], ['smoke-patrol-best-chili', '30']]);
   G.C.weapon = 'water';
   const t = boot(storage);
-  assert.equal(t.extras.weaponBtn.textContent, '武器：水槍', '沒選過就是水槍');
+  assert.ok(t.btn('water').classList.contains('on'), '沒選過就是水槍');
   assert.equal(t.bests[0].textContent, '74%');
   assert.equal(t.others['[data-verb]'].textContent, '射水');
-  t.extras.weaponBtn.emit('click');
+  t.pick('chili');
   assert.equal(G.C.weapon, 'chili');
-  assert.equal(t.extras.weaponBtn.textContent, '武器：辣椒醬');
+  assert.ok(t.btn('chili').classList.contains('on') && !t.btn('water').classList.contains('on'), '選中的圖示換成辣椒醬');
+  assert.ok(t.btn('chili', 'paper').classList.contains('on'), '報紙上那排也一起換');
   assert.equal(storage.get('smoke-patrol-weapon'), 'chili', '記住選了辣椒醬');
   assert.equal(t.bests[0].textContent, '30%', '顯示辣椒醬自己的最高分');
   assert.equal(t.others['[data-verb]'].textContent, '噴辣椒醬');
   assert.equal(t.others['[data-ad]'].textContent, '不怕辣');
-  assert.equal(t.api.mode, 'title', '按按鈕不會開始遊戲');
+  assert.equal(t.api.mode, 'title', '按圖示不會開始遊戲');
   G.C.weapon = 'water';
   const t2 = boot(storage); // 下次打開
   assert.equal(G.C.weapon, 'chili', '下次打開還是辣椒醬');
-  assert.equal(t2.extras.weaponBtn.textContent, '武器：辣椒醬');
-  t2.extras.weaponBtn.emit('click');
+  assert.ok(t2.btn('chili').classList.contains('on'));
+  t2.pick('water');
   assert.equal(G.C.weapon, 'water');
   assert.equal(t2.bests[0].textContent, '74%', '換回水槍，水槍的 74% 還在');
   assert.equal(storage.get('smoke-patrol-best-smog'), '74');
@@ -585,7 +597,7 @@ test('12-10 辣椒醬的被抓、通關報紙和水槍不一樣；墜毀的報�
   };
   const cases = [[{ kind: 'busted' }, 50], [{ kind: 'clear' }, 5], [{ kind: 'clear' }, 20], [{ kind: 'clear' }, 50], [{ kind: 'clear' }, 80], [{ kind: 'crash', cause: 'tree' }, 50]];
   const water = cases.map(([e, s]) => read(e, s));
-  t.extras.weaponBtn.emit('click');
+  t.pick('chili', 'paper'); // 報紙上的圖示也能換
   assert.equal(G.C.weapon, 'chili');
   const chili = cases.map(([e, s]) => read(e, s));
   for (let i = 0; i < 5; i++) {
@@ -595,4 +607,106 @@ test('12-10 辣椒醬的被抓、通關報紙和水槍不一樣；墜毀的報�
   }
   assert.match(chili[0], /^警察逮捕辣椒醬怪客／/);
   assert.equal(chili[5], water[5], '墜毀兩種一樣');
+});
+
+// 12-10：解鎖。辣椒醬玩過一次（墜毀、被抓、通關都算）才解鎖，第三個（還沒決定）通關一次才解鎖
+async function playOnce(storage, kind) {
+  const t = boot(storage, true); // 照 storage 裡的解鎖紀錄，不自動補「玩過」
+  await new Promise((r) => setImmediate(r));
+  t.frame(16);
+  t.key('keydown', 'Space');
+  t.key('keyup', 'Space');
+  const g = t.api.game;
+  g.nextSmokerAt = Infinity;
+  g.nextObstacleAt = Infinity;
+  g.nextBirdIn = Infinity;
+  if (kind === 'clear') { g.time = G.C.clearAt - 0.1; g.hp = 3; }
+  if (kind === 'busted') { g.mode = 'busted'; g.ending = { kind: 'busted' }; g.events.push('busted'); }
+  if (kind === 'crash') { g.hp = 1; g.obstacles.push({ ...G.makeObstacle('tree', () => 0.5), x: g.drone.x + 7, age: 0 }); g.drone.y = 80; }
+  for (let i = 0; i < 400 && t.api.mode !== 'over'; i++) t.frame(17);
+  assert.equal(t.api.mode, 'over');
+  return t;
+}
+
+test('12-10 第一次玩：辣椒醬、還沒決定都是黑影，點了不會換；存的是辣椒醬也先用水槍', async (ctx) => {
+  ctx.after(() => { G.C.weapon = START_WEAPON; });
+  const storage = new Map([['smoke-patrol-tutorial', '1'], ['smoke-patrol-weapon', 'chili']]);
+  G.C.weapon = 'water';
+  const t = boot(storage, true);
+  assert.equal(G.C.weapon, 'water', '還沒解鎖，不能用辣椒醬');
+  assert.ok(t.btn('chili').classList.contains('locked'), '辣椒醬是黑影');
+  assert.ok(t.btn('tbd').classList.contains('locked'), '還沒決定是黑影');
+  assert.ok(!t.btn('water').classList.contains('locked'));
+  t.pick('chili');
+  assert.equal(G.C.weapon, 'water', '點黑影不會換');
+  assert.ok(t.btn('chili').classList.contains('nope'), '抖一下');
+});
+
+for (const kind of ['crash', 'busted', 'clear']) {
+  test(`12-10 玩完一次（${kind}）：報紙拍下去 → 解鎖動畫 → 點一下 → 換武器教學 → 回到報紙`, async (ctx) => {
+    ctx.after(() => { G.C.weapon = START_WEAPON; });
+    G.C.weapon = 'water';
+    const storage = new Map([['smoke-patrol-tutorial', '1']]);
+    const t = await playOnce(storage, kind);
+    assert.equal(storage.get('smoke-patrol-played'), '1');
+    assert.equal(storage.get('smoke-patrol-cleared'), kind === 'clear' ? '1' : undefined, '只有通關才解鎖第三個');
+    assert.ok(!t.btn('chili', 'paper').classList.contains('locked'), '報紙上的辣椒醬變成彩色');
+    assert.equal(t.btn('tbd', 'paper').classList.contains('locked'), kind !== 'clear');
+    t.key('keydown', 'Space'); // 報紙還沒拍下去
+    assert.equal(t.api.mode, 'over');
+    t.frame(500);
+    assert.equal(t.api.mode, 'over', '報紙還在飛，先不跳解鎖');
+    t.frame(900);
+    assert.equal(t.api.mode, 'unlock', '報紙拍下去之後跳出解鎖');
+    assert.equal(t.screens.over.hidden, false, '報紙還在後面');
+    assert.equal(t.screens.unlock.hidden, false);
+    t.key('keydown', 'Space'); // 動畫還沒播完：先直接變彩色
+    assert.equal(t.api.mode, 'unlock');
+    t.frame(16);
+    assert.match(t.others['[data-unlock-name]'].textContent, kind === 'clear' ? /辣椒醬、.*還沒決定/ : /^辣椒醬$/);
+    t.key('keydown', 'Space');
+    assert.equal(t.api.mode, 'tutorial', '換武器的教學');
+    assert.match(t.others['[data-tut-1]'].textContent, /換/);
+    assert.equal(t.others['[data-tut-next]'].textContent, '點一下回到報紙');
+    t.key('keydown', 'Space');
+    assert.equal(t.api.mode, 'over', '回到報紙');
+    assert.equal(t.screens.unlock.hidden, true);
+    t.pick('chili', 'paper');
+    assert.equal(G.C.weapon, 'chili', '報紙上可以換成辣椒醬');
+    t.key('keydown', 'Space');
+    assert.equal(t.api.mode, 'play', '再點一下就再玩一次，不用再等');
+  });
+}
+
+test('12-10 解鎖過了，下一局不會再跳解鎖；還沒決定解鎖了也不能選', async (ctx) => {
+  ctx.after(() => { G.C.weapon = START_WEAPON; });
+  G.C.weapon = 'water';
+  const storage = new Map([['smoke-patrol-tutorial', '1'], ['smoke-patrol-played', '1'], ['smoke-patrol-cleared', '1']]);
+  const t = await playOnce(storage, 'crash');
+  t.frame(1400);
+  assert.equal(t.api.mode, 'over', '沒有新武器，不跳解鎖');
+  assert.ok(!t.btn('tbd', 'paper').classList.contains('locked'), '還沒決定是彩色的');
+  t.pick('tbd', 'paper');
+  assert.equal(G.C.weapon, 'water', '還沒決定不能選');
+  t.key('keydown', 'Space');
+  assert.equal(t.api.mode, 'play');
+});
+
+test('12-10 已經解鎖辣椒醬，通關一次只解鎖還沒決定', async (ctx) => {
+  ctx.after(() => { G.C.weapon = START_WEAPON; });
+  G.C.weapon = 'water';
+  const t = await playOnce(new Map([['smoke-patrol-tutorial', '1'], ['smoke-patrol-played', '1']]), 'clear');
+  t.frame(1400);
+  assert.equal(t.api.mode, 'unlock');
+  t.frame(2000);
+  assert.equal(t.others['[data-unlock-name]'].textContent, '？？？（還沒決定）');
+});
+
+test('12-10 之前玩過（存過最高分）的人，辣椒醬直接解鎖，不用再玩一次', async () => {
+  const storage = new Map([['smoke-patrol-tutorial', '1'], ['smoke-patrol-best-smog', '74'], ['smoke-patrol-weapon', 'chili']]);
+  const t = boot(storage, true);
+  assert.equal(G.C.weapon, 'chili', '上次選的辣椒醬還在');
+  assert.ok(!t.btn('chili').classList.contains('locked'));
+  assert.ok(t.btn('tbd').classList.contains('locked'), '還沒決定要通關才解鎖');
+  assert.equal(storage.get('smoke-patrol-played'), '1');
 });

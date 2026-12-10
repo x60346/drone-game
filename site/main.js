@@ -15,6 +15,34 @@
   } catch {
     /* 讀不到就用預設的水槍 */
   }
+  // 12-10：辣椒醬玩過一次（不管墜毀、被抓、通關）才解鎖；第三個武器（還沒決定）通關一次才解鎖
+  const PLAYED_KEY = 'smoke-patrol-played';
+  const CLEARED_KEY = 'smoke-patrol-cleared';
+  const memo = {}; // 瀏覽器不讓存資料時，這次打開的期間還是算解鎖
+  function stored(k) {
+    if (memo[k]) return true;
+    try {
+      return localStorage.getItem(k) === '1';
+    } catch {
+      return false;
+    }
+  }
+  function store(k) {
+    memo[k] = true;
+    try {
+      localStorage.setItem(k, '1');
+    } catch {
+      /* 存不進去，下次打開要再解鎖一次 */
+    }
+  }
+  const unlocked = (name) => name === 'water' || (name === 'chili' && stored(PLAYED_KEY)) || (name === 'tbd' && stored(CLEARED_KEY));
+  try {
+    // 這個功能之前就玩過的人（存過最高分）：已經算玩過一次，辣椒醬直接解鎖
+    if (localStorage.getItem('smoke-patrol-best-smog') !== null || localStorage.getItem('smoke-patrol-best-chili') !== null) store(PLAYED_KEY);
+  } catch {
+    /* 讀不到就照新玩家 */
+  }
+  if (!unlocked(C.weapon)) C.weapon = 'water'; // 選過辣椒醬、但解鎖紀錄不見了：用水槍
   const bestKey = () => (C.weapon === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog'); // 兩種武器的最高分分開存，不會互相蓋掉
   const result = (g) => G.percent(g) || 0;
   const fmt = (v) => v + '%';
@@ -27,6 +55,7 @@
     paused: document.getElementById('paused'),
     over: document.getElementById('over'),
     tutorial: document.getElementById('tutorial'),
+    unlock: document.getElementById('unlock'),
   };
 
   // ---------- 最高分（S2） ----------
@@ -319,6 +348,7 @@
   let mode = 'title'; // title / play / paused / over
   let game = G.createGame(seedFromUrl());
   let overShownAt = 0;
+  let pendingUnlock = []; // 這一局剛解鎖、還沒播動畫的武器
   let demoScroll = 0; // 開始畫面背後的背景慢慢捲動
 
   function seedFromUrl() {
@@ -337,9 +367,9 @@
     stage.classList.toggle('playing', m === 'play'); // 觸控時才顯示暫停鈕（R4）
     document.documentElement.classList.toggle('playing', m === 'play'); // 直拿時顯示下方的操作提示（R1）
     mode = m;
-    for (const [k, el] of Object.entries(screens)) if (el) el.hidden = k !== m;
+    for (const [k, el] of Object.entries(screens)) if (el) el.hidden = !(k === m || (k === 'over' && m === 'unlock')); // 解鎖動畫蓋在報紙上
     const mb = document.getElementById('muteBtn');
-    if (mb) mb.hidden = m === 'tutorial' || m === 'over'; // 教學、報紙上不放，免得擋到字
+    if (mb) mb.hidden = m === 'tutorial' || m === 'over' || m === 'unlock'; // 教學、報紙上不放，免得擋到字
     for (const el of document.querySelectorAll('[data-best]')) el.textContent = fmt(best);
     if (m === 'over') {
       document.querySelector('[data-score]').textContent = fmt(result(game));
@@ -350,6 +380,11 @@
 
   function tryStart() {
     if (mode === 'tutorial') return nextTut(); // 教學：點一下看下一張
+    if (mode === 'unlock') return unlockTap();
+    if (mode === 'over' && pendingUnlock.length) {
+      if (performance.now() - overShownAt > PAPER_LOCK) openUnlock(); // 有新武器：先看解鎖，不會直接再玩
+      return;
+    }
     if (mode === 'title' && !tutSeen()) return openTut(true); // 第一次玩先看教學
     if (mode === 'title' || (mode === 'over' && performance.now() - overShownAt > PAPER_LOCK)) startGame(); // 報紙拍下去之後才能再玩
   }
@@ -399,8 +434,10 @@
     } else {
       acc = 0;
       if (mode === 'title') demoScroll += 20 * Math.min(dt, 0.1);
+      if (mode === 'over' && pendingUnlock.length && now - overShownAt > PAPER_LOCK) openUnlock(); // 報紙拍下去之後，自動跳出解鎖
     }
     draw();
+    if (mode === 'unlock') drawUnlock(now);
     requestAnimationFrame(frame);
   }
 
@@ -415,6 +452,7 @@
       if (ev === 'oops') oopsFx();
       if (ev === 'busted') bustStart();
       if (ev === 'crash' || ev === 'clear' || ev === 'busted') {
+        pendingUnlock = markUnlocks(ev === 'clear');
         // 先讀目前存的最高分：同時開兩個分頁時，才不會用舊的數字比較，把高分蓋掉（S2）
         best = Math.max(best, readBest());
         if (result(game) > best) {
@@ -749,66 +787,77 @@
   // 判定還是只看最前端那一點（規則在 game-core.js）。三層顏色：深藍外框、水藍、白色亮線。
   const streamLen = () => (CHILI ? C.sauceSpeed : C.waterSpeed) * C.fireInterval + 1;
   let STREAM = streamLen();
-  // 12-09 辣椒醬版：像擠醬料一樣一坨一坨噴出去：前面一團比較大、歪歪的，後面拖著越來越細的尾巴，
-  // 旁邊甩出幾滴小醬點；每坨大小、扭的方向都不太一樣（seed 第一次畫時隨機給，只影響畫面）
+  // 12-10 試玩：辣椒醬改細一點，像醬料廣告裡擠出來的那一道：前端（頭）細、往無人機那邊（尾）越來越寬，
+  // 表面一條亮光；離無人機越遠越細，最遠的地方斷成一坨一坨、微微扭。扭的方向每坨不太一樣（seed 第一次畫時隨機給，只影響畫面）
   function drawSauceStream(waters) {
-    const blobs = [];
+    const segs = [];
     for (const w of waters) {
       if (w.seed === undefined) w.seed = Math.random();
       const sp = Math.hypot(w.vx, w.vy) || 1;
       const ux = w.vx / sp;
       const uy = w.vy / sp;
       const dist = Math.hypot(w.x - w.ox, w.y - w.oy);
-      // 離無人機越遠越散：近的地方是一條粗細不一的醬（接到下一坨），遠的地方斷成一坨一坨
-      const far = Math.min(1, dist / 150);
-      const len = Math.min((sp * C.fireInterval + 1) * (1 - far * 0.45), dist); // 醬越掉越快，間距跟著變大，尾巴照現在的速度算才接得起來
-      const head = 3 + Math.floor(w.seed * 2); // 3 或 4 格
+      const len = Math.min(sp * C.fireInterval + 1, dist); // 醬越掉越快，間距跟著變大，尾巴照現在的速度算才接得起來
       const pts = [];
       for (let i = 0; i <= len; i++) {
-        const k = len ? i / len : 0;
-        const wob = Math.round(Math.sin(i * 0.8 + w.seed * 20) * 0.7); // 扭扭的
-        const lump = Math.sin(k * Math.PI * 2 + w.seed * 9) > 0.3 ? 1 : 0; // 一節粗一節細
-        pts.push([w.x - ux * i - uy * wob, w.y - uy * i + ux * wob, Math.max(far > 0.5 ? 1 : 2, Math.round(head * (1 - k * 0.6 * far)) - 1 + lump)]);
+        const k = len ? i / len : 0; // 0 是頭、1 是尾
+        const from = dist - i; // 這一點離無人機多遠
+        if (from > 120 && k > 0.55) continue; // 遠的地方斷開，一坨一坨
+        const wob = from > 90 ? Math.round(Math.sin(i * 0.3 + w.seed * 20) * 0.6) : 0; // 近的地方平滑，遠的才微微扭
+        const base = from < 50 ? 3 : from < 100 ? 2 : 1; // 近粗遠細
+        const n = Math.max(1, Math.min(base, 1 + Math.floor(k * 3))); // 頭 1 格，往後變寬
+        pts.push([w.x - ux * i - uy * wob, w.y - uy * i + ux * wob, n]);
       }
-      const drops = [];
-      if (dist > 10) {
-        for (let j = 0; j < 3; j++) {
-          const o = (w.seed * 7.3 + j * 0.37) % 1;
-          const back = len * (0.25 + 0.7 * o) + 2;
-          const side = (j % 2 ? 1 : -1) * (2 + Math.round(o * 3));
-          drops.push([w.x - ux * back - uy * side, w.y - uy * back + ux * side]);
-        }
-      }
-      blobs.push({ pts, drops, ux, uy });
+      segs.push({ pts, ux, uy });
     }
-    // 三層：深紅外框、橘紅醬、前端一點亮光
-    for (const b of blobs) {
-      for (const [x, y, n] of b.pts) rect(Math.round(x - n / 2) - 1, Math.round(y - n / 2) - 1, n + 2, n + 2, PAL.sauceDark);
-      for (const [x, y] of b.drops) rect(Math.round(x) - 1, Math.round(y) - 1, 3, 3, PAL.sauceDark);
-    }
-    for (const b of blobs) {
-      for (const [x, y, n] of b.pts) rect(Math.round(x - n / 2), Math.round(y - n / 2), n, n, PAL.sauce);
-      for (const [x, y] of b.drops) rect(Math.round(x), Math.round(y), 1, 1, PAL.sauce);
-    }
-    for (const b of blobs) {
-      const [x, y] = b.pts[0];
-      rect(Math.round(x - b.uy), Math.round(y + b.ux) - 1, 1, 1, PAL.sauceLight);
+    // 三層：深紅外框、橘紅醬、上緣一條亮光（只有 2 格以上的地方）
+    for (const s of segs) for (const [x, y, n] of s.pts) rect(Math.round(x - n / 2) - 1, Math.round(y - n / 2) - 1, n + 2, n + 2, PAL.sauceDark);
+    for (const s of segs) for (const [x, y, n] of s.pts) rect(Math.round(x - n / 2), Math.round(y - n / 2), n, n, PAL.sauce);
+    for (const s of segs) {
+      s.pts.forEach(([x, y, n], i) => {
+        if (n >= 2 && i % 5 < 3) rect(Math.round(x - n / 2), Math.round(y - n / 2), 1, 1, PAL.sauceLight);
+      });
     }
   }
+  // 12-10 試玩：水槍原本粗細一樣、中間一條白線，像雷射光 → 改得像水柱：粗細一鼓一鼓、亮光一段一段，
+  // 飛遠了斷成一串水珠，偶爾甩出小水滴
   function drawWaterStream(waters) {
     if (CHILI) return drawSauceStream(waters);
-    for (const [size, color] of [[4, PAL.waterDark], [2, PAL.water], [1, PAL.waterLight]]) {
-      for (const w of waters) {
-        const sp = Math.hypot(w.vx, w.vy);
-        const ux = w.vx / sp;
-        const uy = w.vy / sp;
-        const len = Math.min(STREAM, Math.hypot(w.x - w.ox, w.y - w.oy)); // 剛射出的不會畫到無人機後面
-        for (let i = 0; i <= len; i++) {
-          const o = Math.floor(size / 2);
-          rect(w.x - ux * i - o, w.y - uy * i - o, size, size, color);
-        }
+    const segs = [];
+    for (const w of waters) {
+      if (w.seed === undefined) w.seed = Math.random();
+      const sp = Math.hypot(w.vx, w.vy) || 1;
+      const ux = w.vx / sp;
+      const uy = w.vy / sp;
+      const dist = Math.hypot(w.x - w.ox, w.y - w.oy);
+      const len = Math.min(STREAM, dist); // 剛射出的不會畫到無人機後面
+      const pts = [];
+      for (let i = 0; i <= len; i++) {
+        const from = dist - i;
+        const ph = from * 0.3 + w.seed * 6;
+        const bulge = Math.sin(ph) + 0.7 * Math.sin(ph * 2.3 + w.seed * 5); // 兩個波疊起來，鼓起來的地方不規則
+        if (from > 80 && (i + Math.floor(w.seed * 7)) % 7 > (from > 120 ? 1 : 3)) continue; // 遠了斷開，越遠越像一顆顆水珠
+        const jit = from > 100 ? Math.round(Math.sin(i * 1.7 + w.seed * 13)) : 0; // 水珠稍微散開
+        const n = from > 120 ? 2 : i === 0 ? 3 : 2 + (bulge > 0.6 ? 1 : 0); // 前端一顆圓圓的，後面一鼓一鼓
+        pts.push([w.x - ux * i - uy * jit, w.y - uy * i + ux * jit, n, bulge > -0.2]);
       }
+      const drops = [];
+      if (dist > 90 && w.seed % 0.5 > 0.2) {
+        // 只在飛遠、開始散開的地方偶爾甩出一顆小水滴（每段都甩會像鐵絲網的刺）
+        const side = w.seed > 0.5 ? 1 : -1;
+        drops.push([w.x - ux * 5 - uy * 3 * side, w.y - uy * 5 + ux * 3 * side]);
+      }
+      segs.push({ pts, drops });
     }
+    for (const s of segs) {
+      for (const [x, y, n] of s.pts) rect(Math.round(x - n / 2) - 1, Math.round(y - n / 2) - 1, n + 2, n + 2, PAL.waterDark);
+      for (const [x, y] of s.drops) rect(Math.round(x) - 1, Math.round(y) - 1, 3, 3, PAL.waterDark);
+    }
+    for (const s of segs) {
+      for (const [x, y, n] of s.pts) rect(Math.round(x - n / 2), Math.round(y - n / 2), n, n, PAL.water);
+      for (const [x, y] of s.drops) rect(Math.round(x), Math.round(y), 1, 1, PAL.water);
+    }
+    for (const s of segs) for (const [x, y, n, shine] of s.pts) if (shine && n >= 2) rect(Math.round(x - n / 2), Math.round(y - n / 2), 1, 1, PAL.waterLight);
   }
 
   // 速度感：天空中往左掠過的風線，比地面快 2～3 倍；越快越多、越長（12-07 第三次試玩：速度感不夠）
@@ -1095,9 +1144,21 @@
     water: { name: '水槍', icon: ['.kkk.......', 'kkbkkkkkkk.', 'kyyyyyyyykk', 'koooooookk.', 'kkookkkk...', 'kook.......', 'kkk........'] },
     // 12-09 辣椒醬版：照使用者給的那罐畫，橫躺（瓶底在左、瓶蓋在右）：瘦長玻璃瓶看得到深紅色的醬、長瓶頸、紅瓶蓋，
     // 標籤由瓶底往上：白邊、藍色帶、黃底紅辣椒、白邊；不放任何字
+    // 12-10 第三個武器還沒決定：先放一個問號箱
+    tbd: { name: '還沒決定', icon: ['kkkkkkkkk', 'kqqhhhqqk', 'kqhqqqhQk', 'kqqqqhqQk', 'kqqqhqqQk', 'kqqqqqqQk', 'kqqqhqqQk', 'kkkkkkkkk'] },
     chili: { name: '辣椒醬', textX: 56, icon: ['.kkkkkkkkkkk....kk.', 'kSWBYYYYWSLSkkkkRRk', 'kSWBYrrYWSSSSSLSRrk', 'kSWBrrYYWSSSSSSSRRk', 'kSWBYYYYWSSSSSSSRrk', 'kSWBYYYYWSSSkkkkRRk', '.kkkkkkkkkkk....kk.'] },
   };
-  const WEAPON_COL = { k: '#202030', y: '#f8c060', o: '#e07828', b: '#58a8f0', w: '#d8f4ff', R: '#e83020', S: '#a01810', L: '#e86048', W: '#f4f4ec', B: '#2a78d8', Y: '#f8e040', r: '#e02818' };
+  const WEAPON_COL = { k: '#202030', y: '#f8c060', o: '#e07828', b: '#58a8f0', w: '#d8f4ff', R: '#e83020', S: '#a01810', L: '#e86048', W: '#f4f4ec', B: '#2a78d8', Y: '#f8e040', r: '#e02818', q: '#f0b040', Q: '#b87818', h: '#ffffff' };
+  // 武器圖示畫到別的畫布上（換武器按鈕、解鎖動畫、教學圖）。reveal：從左邊開始有幾成變成彩色，其餘是黑影
+  function drawIcon(c, name, x, y, k = 1, reveal = 1) {
+    const icon = WEAPONS[name].icon;
+    const w = icon[0].length;
+    icon.forEach((row, j) => [...row].forEach((ch, i) => {
+      if (ch === '.') return;
+      c.fillStyle = (i + 0.5) / w <= reveal ? WEAPON_COL[ch] : '#16161e';
+      c.fillRect(x + i * k, y + j * k, k, k);
+    }));
+  }
   function drawWeapon() {
     const w = WEAPONS[CHILI ? 'chili' : 'water'];
     w.icon.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(34 + i, 3 + j, 1, 1, WEAPON_COL[ch]); }));
@@ -1644,6 +1705,8 @@
   const TUT_KEY = 'smoke-patrol-tutorial';
   let tutStep = 0;
   let tutThenPlay = false;
+  let tutPages = null; // 現在看的是哪一組教學
+  let tutDone = null; // 看完要做什麼（換武器教學：回到報紙）
   function tutSeen() {
     try {
       return localStorage.getItem(TUT_KEY) === '1';
@@ -1790,14 +1853,16 @@
       },
     },
   ];
-  function openTut(thenPlay) {
+  function openTut(thenPlay, pages = TUTORIAL, done = null) {
     tutStep = 0;
     tutThenPlay = thenPlay;
+    tutPages = pages;
+    tutDone = done;
     setMode('tutorial');
     showTut();
   }
   function showTut() {
-    const step = TUTORIAL[tutStep];
+    const step = tutPages[tutStep];
     const img = document.getElementById('tutImg');
     if (img && img.getContext) {
       step.draw();
@@ -1809,15 +1874,16 @@
       const el = document.querySelector(sel);
       if (el) el.textContent = v;
     };
-    set('[data-tut-title]', `${tutStep + 1}／${TUTORIAL.length}　${step.title}`);
+    set('[data-tut-title]', tutPages.length > 1 ? `${tutStep + 1}／${tutPages.length}　${step.title}` : step.title);
     const lines = step.text();
     set('[data-tut-1]', lines[0]);
     set('[data-tut-2]', lines[1]);
-    set('[data-tut-next]', tutStep < TUTORIAL.length - 1 ? '點一下看下一張' : tutThenPlay ? '點一下開始玩' : '點一下回到開始畫面');
+    set('[data-tut-next]', tutStep < tutPages.length - 1 ? '點一下看下一張' : tutDone ? '點一下回到報紙' : tutThenPlay ? '點一下開始玩' : '點一下回到開始畫面');
   }
   function nextTut() {
     tutStep += 1;
-    if (tutStep < TUTORIAL.length) return showTut();
+    if (tutStep < tutPages.length) return showTut();
+    if (tutDone) return tutDone();
     try {
       localStorage.setItem(TUT_KEY, '1');
     } catch (e) {
@@ -1826,8 +1892,30 @@
     if (tutThenPlay) startGame();
     else setMode('title');
   }
-  // ---------- 換武器（12-09）：封面上的按鈕，水槍 ⇄ 辣椒醬 ----------
-  const weaponBtn = document.getElementById('weaponBtn');
+  // ---------- 換武器（12-10）：封面和報紙上各一排三個圖示（水槍、辣椒醬、還沒決定），沒解鎖的是黑影 ----------
+  const ORDER = ['water', 'chili', 'tbd'];
+  function weaponButtons() {
+    return [...document.querySelectorAll('[data-weapon]')].filter((b) => b && b.dataset && ORDER.includes(b.dataset.weapon));
+  }
+  function paintPicker() {
+    for (const btn of weaponButtons()) {
+      const name = btn.dataset.weapon;
+      const open = unlocked(name);
+      btn.classList.toggle('on', name === C.weapon);
+      btn.classList.toggle('locked', !open);
+      const say = !open ? '還沒解鎖' : name === 'tbd' ? '還沒決定，敬請期待' : WEAPONS[name].name;
+      if (btn.setAttribute) {
+        btn.setAttribute('aria-label', say);
+        btn.setAttribute('title', say);
+      }
+      const cv = btn.querySelector && btn.querySelector('canvas');
+      const c = cv && cv.getContext && cv.getContext('2d');
+      if (!c) continue;
+      c.clearRect(0, 0, cv.width, cv.height);
+      const icon = WEAPONS[name].icon;
+      drawIcon(c, name, Math.floor((cv.width - icon[0].length) / 2), Math.floor((cv.height - icon.length) / 2), 1, open ? 1 : 0);
+    }
+  }
   function useWeapon(name) {
     C.weapon = name;
     CHILI = name === 'chili';
@@ -1839,20 +1927,145 @@
     say('[data-verb]', '射水', '噴辣椒醬');
     say('[data-verb-short]', '射水', '噴醬');
     say('[data-ad]', '會噴水', '不怕辣');
-    if (weaponBtn) weaponBtn.textContent = CHILI ? '武器：辣椒醬' : '武器：水槍';
+    paintPicker();
   }
   useWeapon(C.weapon);
-  if (weaponBtn) {
-    weaponBtn.addEventListener('click', () => {
-      useWeapon(CHILI ? 'water' : 'chili');
-      try {
-        localStorage.setItem(WEAPON_KEY, C.weapon);
-      } catch (e) {
-        /* 存不進去，下次打開又是水槍 */
+  function pickWeapon(btn) {
+    const name = btn.dataset.weapon;
+    if (!unlocked(name) || name === 'tbd') {
+      // 黑影、還沒決定的：抖一下，不換
+      btn.classList.remove('nope');
+      if (btn.offsetWidth !== undefined) void btn.offsetWidth; // 重播抖動
+      btn.classList.add('nope');
+      sfx('oops');
+      return;
+    }
+    if (name === C.weapon) return;
+    useWeapon(name);
+    try {
+      localStorage.setItem(WEAPON_KEY, C.weapon);
+    } catch (e) {
+      /* 存不進去，下次打開又是水槍 */
+    }
+    sfx('shoot');
+  }
+  for (const btn of weaponButtons()) btn.addEventListener('click', () => pickWeapon(btn));
+
+  // ---------- 解鎖新武器（12-10）：報紙拍下去 → 黑影慢慢變成彩色 → 點一下 → 換武器的教學 → 回到報紙 ----------
+  const UNLOCK_ANIM = 1600; // 毫秒：先抖一下黑影，再從左到右變成彩色
+  let unlockShown = [];
+  let unlockAt = 0;
+  function markUnlocks(cleared) {
+    const fresh = [];
+    if (!unlocked('chili')) fresh.push('chili');
+    if (cleared && !unlocked('tbd')) fresh.push('tbd');
+    store(PLAYED_KEY);
+    if (cleared) store(CLEARED_KEY);
+    if (fresh.length) paintPicker();
+    return fresh;
+  }
+  function openUnlock() {
+    unlockShown = pendingUnlock;
+    pendingUnlock = [];
+    unlockAt = performance.now();
+    const nameEl = document.querySelector('[data-unlock-name]');
+    if (nameEl) nameEl.textContent = '';
+    setMode('unlock');
+  }
+  function unlockTap() {
+    const now = performance.now();
+    if (now - unlockAt < UNLOCK_ANIM) {
+      unlockAt = now - UNLOCK_ANIM; // 還在播：先直接變成彩色
+      return;
+    }
+    openTut(false, WEAPON_TUT, backToPaper);
+  }
+  function backToPaper() {
+    // 回到報紙：不要再飛一次、蓋一次章，也不用再等報紙拍下去
+    const paper = document.getElementById('paper');
+    if (paper && paper.classList) paper.classList.remove('fly');
+    const overEl = document.getElementById('over');
+    if (overEl && overEl.classList) overEl.classList.remove('slam');
+    setMode('over');
+    overShownAt = performance.now() - PAPER_LOCK - 1;
+  }
+  let unlockRevealed = false;
+  function drawUnlock(now) {
+    const t = (now - unlockAt) / 1000;
+    const nameEl = document.querySelector('[data-unlock-name]');
+    const done = t >= UNLOCK_ANIM / 1000;
+    if (nameEl) nameEl.textContent = done ? unlockShown.map((n) => (n === 'tbd' ? '？？？（還沒決定）' : WEAPONS[n].name)).join('、') : '';
+    if (t >= 0.5 && !unlockRevealed) {
+      unlockRevealed = true;
+      sfx('hit');
+    }
+    if (t < 0.5) unlockRevealed = false;
+    const cv = document.getElementById('unlockImg');
+    const c = cv && cv.getContext && cv.getContext('2d');
+    if (!c) return;
+    c.clearRect(0, 0, cv.width, cv.height);
+    const k = 3;
+    const sizes = unlockShown.map((n) => WEAPONS[n].icon[0].length * k);
+    const gap = 12;
+    let x = Math.round((cv.width - sizes.reduce((a, v) => a + v, 0) - gap * (sizes.length - 1)) / 2);
+    unlockShown.forEach((n, idx) => {
+      const icon = WEAPONS[n].icon;
+      const shake = t < 0.5 ? (Math.floor(t * 30) % 2 ? 1 : -1) : 0; // 黑影抖一抖
+      const bob = done ? (Math.floor(t * 3) % 2) : 0; // 變好之後輕輕跳
+      const y = Math.round((cv.height - icon.length * k) / 2) - bob;
+      const reveal = Math.max(0, Math.min(1, (t - 0.5) / 0.7));
+      drawIcon(c, n, x + shake, y, k, reveal);
+      if (reveal > 0 && reveal < 1) {
+        c.fillStyle = '#ffffff'; // 變色的那一條白光
+        c.fillRect(x + Math.round(reveal * icon[0].length) * k, y - 2, k, icon.length * k + 4);
       }
-      sfx('shoot');
+      if (done) {
+        // 四周的小星星一閃一閃
+        const w = icon[0].length * k;
+        const stars = [[-6, 2], [w + 3, 0], [-3, icon.length * k - 2], [w + 5, icon.length * k - 4]];
+        stars.forEach(([sx, sy], i) => {
+          if ((Math.floor(t * 4) + i) % 2) return;
+          c.fillStyle = '#f8e040';
+          c.fillRect(x + sx, y + sy - 1, 1, 3);
+          c.fillRect(x + sx - 1, y + sy, 3, 1);
+        });
+      }
+      x += sizes[idx] + gap;
     });
   }
+  // 換武器的教學：一張圖，畫出封面上那排武器按鈕，圈起來
+  const WEAPON_TUT = [
+    {
+      title: '可以換武器了',
+      text: () => ['封面和報紙上的武器圖示，點一下就換', '每種武器的最高分分開記'],
+      draw() {
+        const s = photoScene({ time: 30, scrollX: 1100 }, { mode: 'play' });
+        s.drone = { x: 24, y: 24, vy: 0 };
+        const p = person(1, 196, 2);
+        s.smokers = [p];
+        const was = CHILI;
+        const newest = unlockShown.includes('chili') || !was;
+        if (newest && !was) { CHILI = true; Object.assign(PAL, SAUCE_COL); STREAM = streamLen(); } // 圖上示範新武器
+        stream(s, p.x + 4, p.y + 8);
+        renderGame(s, { photo: true, drone: true });
+        if (newest && !was) { CHILI = false; Object.assign(PAL, WATER_COL); STREAM = streamLen(); }
+        // 左下角畫一排和封面一樣的三個按鈕（不擋到無人機、抽菸的人）
+        const bw = 25;
+        const x0 = 14;
+        const y0 = 138;
+        ORDER.forEach((n, i) => {
+          const x = x0 + i * (bw + 2);
+          const on = n === C.weapon;
+          rect(x, y0, bw, 13, '#203048');
+          rect(x + 1, y0 + 1, bw - 2, 11, !unlocked(n) ? '#a8a49a' : on ? '#f8c048' : '#f8f0d8');
+          const icon = WEAPONS[n].icon;
+          drawIcon(ctx, n, x + Math.floor((bw - icon[0].length) / 2), y0 + Math.floor((13 - icon.length) / 2), 1, unlocked(n) ? 1 : 0);
+        });
+        box({ x: x0, y: y0, w: bw * 3 + 4, h: 13 }, '#ff4040');
+        tag('點一下換武器', x0, y0 - 22, '#c02020');
+      },
+    },
+  ];
   const howBtn = document.getElementById('howBtn');
   if (howBtn) howBtn.addEventListener('click', () => openTut(false));
 
