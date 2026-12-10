@@ -198,15 +198,28 @@ const ALL_MUTANTS = [
   ['留友看 被噴濕的不喊', 'core', "q.group === p.group && q.state === 'ok'", 'q.group === p.group'],
   ['留友看 排隊是同一組', 'core', "else addWalker(s, 'queue', x, 1, { face: -1, group });", "else addWalker(s, 'queue', x, 1, { face: -1 });"],
   ['N3 鹹酥雞攤最後一個人不會一出生就被刪', 'core', 's.walkers = s.walkers.filter((p) => p.x > -30 && p.x < W + 90);', 's.walkers = s.walkers.filter((p) => p.x > -30 && p.x < W + 60);'],
-  ['12-09 換武器會記住', 'main', 'localStorage.setItem(WEAPON_KEY, C.weapon);', ''],
-  ['12-09 打開時用上次選的武器', 'main', "if (wpn === 'water' || wpn === 'chili') C.weapon = wpn;", ''],
-  ['12-09 兩種武器的最高分分開', 'main', "(C.weapon === 'chili' ? 'smoke-patrol-best-chili' : 'smoke-patrol-best-smog')", "('smoke-patrol-best-smog')"],
-  ['12-09 換武器後顯示那個武器的最高分', 'main', 'STREAM = streamLen();\n    best = readBest();', 'STREAM = streamLen();'],
-  ['12-10 辣椒醬的報紙寫辣椒醬的事', 'main', 'const book = CHILI ? ENDINGS_CHILI : ENDINGS;', 'const book = ENDINGS;'],
+  ['12-09 換武器會記住', 'main', '    useWeapon(name);\n    saveWeapon();', '    useWeapon(name);'],
+  ['12-09 打開時用上次選的武器', 'main', "if (wpn === 'water' || wpn === 'chili' || wpn === 'banana') C.weapon = wpn;", ''],
+  ['12-09 兩種武器的最高分分開', 'main', "(C.weapon === 'chili' ? 'smoke-patrol-best-chili' : C.weapon === 'banana'", "(C.weapon === 'chilix' ? 'smoke-patrol-best-chili' : C.weapon === 'banana'"],
+  ['12-10 香蕉皮的最高分分開', 'main', "C.weapon === 'banana' ? 'smoke-patrol-best-banana' : ", ''],
+  ['12-09 換武器後顯示那個武器的最高分', 'main', '    setLook(name);\n    best = readBest();', '    setLook(name);'],
+  ['12-10 辣椒醬的報紙寫辣椒醬的事', 'main', 'const book = CHILI ? ENDINGS_CHILI : BANANA ? ENDINGS_BANANA : ENDINGS;', 'const book = BANANA ? ENDINGS_BANANA : ENDINGS;'],
   ['12-10 辣椒醬的被抓報紙也不一樣', 'main', "busted: { head: '警察逮捕\\n辣椒醬怪客'", "busted: { head: '警察逮捕\\n惡作劇慣犯'"],
   ["12-10 辣椒醬要玩過一次才解鎖","main","(name === 'chili' && stored(PLAYED_KEY))","name === 'chili'"],
-  ["12-10 還沒決定要通關才解鎖","main","if (cleared) store(CLEARED_KEY);","store(CLEARED_KEY);"],
-  ["12-10 還沒決定不能選","main","if (!unlocked(name) || name === 'tbd') {","if (!unlocked(name)) {"],
+  ["12-10 香蕉皮要通關才解鎖","main","if (cleared) store(CLEARED_KEY);","store(CLEARED_KEY);"],
+  ["12-10 報紙上點解鎖的武器會換","main","    if (!unlocked(name)) {\n      // 黑影","    if (true) {\n      // 黑影"],
+  ['12-10 香蕉皮垂直掉（不看準心）', 'core', 'return { vx: 0, vy: v0, g, t:', 'return { vx: 30, vy: v0, g, t:'],
+  ['12-10 香蕉皮穿過障礙物', 'core', "if (C.weapon !== 'banana') for (const o of s.obstacles)", 'for (const o of s.obstacles)'],
+  ['12-10 香蕉皮一次丟一片', 'core', "C.weapon === 'banana' ? C.bananaInterval : C.fireInterval", 'C.fireInterval'],
+  ['12-10 香蕉皮掉在路人頭上', 'core', "if (C.weapon === 'banana') p.peel = true;", ''],
+  ['12-10 香蕉皮讓抽菸的人滑倒', 'core', "if (C.weapon === 'banana') p.slip = true;", ''],
+  ['12-10 滑倒的人滑出畫面', 'core', 'p.slip ? C.slipSpeed :', 'p.slip ? 0 :'],
+  ['12-10 封面黑影的無人機不能開始', 'main', "if (mode === 'title' && !unlocked(coverPick)) {", 'if (false) {'],
+  ['12-10 封面 ＜ 往回換', 'main', 'coverPick = ORDER[(i + dir + ORDER.length) % ORDER.length];', 'coverPick = ORDER[(i + 1) % ORDER.length];'],
+  ['12-10 封面左右鍵換無人機', 'main', "if (mode === 'title' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) coverStep(e.code === 'ArrowLeft' ? -1 : 1);", ''],
+  ['12-10 香蕉皮的報紙寫香蕉皮的事', 'main', 'CHILI ? ENDINGS_CHILI : BANANA ? ENDINGS_BANANA : ENDINGS', 'CHILI ? ENDINGS_CHILI : ENDINGS'],
+  ['12-10 之前通關過香蕉皮的人直接解鎖', 'main', "if (localStorage.getItem('smoke-patrol-best-banana') !== null) store(CLEARED_KEY);", ''],
+  ['12-10 換武器會記住（封面）', 'main', '      useWeapon(coverPick);\n      saveWeapon();', '      useWeapon(coverPick);'],
   ["12-10 報紙拍下去之後才跳解鎖","main","if (mode === 'over' && pendingUnlock.length && now - overShownAt > PAPER_LOCK) openUnlock();","if (mode === 'over' && pendingUnlock.length) openUnlock();"],
   ["12-10 解鎖動畫還在播時點一下先變彩色","main","if (now - unlockAt < UNLOCK_ANIM) {","if (false) {"],
   ["12-10 從教學回到報紙不用再等","main","    overShownAt = performance.now() - PAPER_LOCK - 1;\n",""],
@@ -258,7 +271,7 @@ try {
       missed++;
       continue;
     }
-    const r = run(file, src.replace(from, () => to), rule.includes('辣') ? 'chili' : 'water');
+    const r = run(file, src.replace(from, () => to), rule.includes('辣') ? 'chili' : rule.includes('香蕉') ? 'banana' : 'water');
     if (!r.caught) missed++;
     const why = r.caught ? `（${r.fail} 項失敗）` : r.crashed ? '（改壞的程式出錯，不算）' : '';
     console.log(`${r.caught ? '✓ 抓到' : '✗ 沒抓到'}  ${rule}${why}`);

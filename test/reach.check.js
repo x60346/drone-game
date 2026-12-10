@@ -13,7 +13,8 @@ if (process.env.WEAPON) C.weapon = process.env.WEAPON; // WEAPON=chili 測辣椒
 const games = Number(process.argv[2]) || 40;
 const first = Number(process.argv[3]) || 1;
 const idle = { up: false, down: false, left: false, right: false, fire: false, aimX: 0, aimY: 0 };
-const STEP = 6; // 無人機位置每 6 像素試一個
+// 無人機位置每 6 像素試一個；香蕉皮只掉在無人機正下方 8 像素寬的那一條，跑很快的人要試細一點（每 2 像素）
+const STEP = C.weapon === 'banana' ? 2 : 6;
 const SAMPLE = 15; // 每 15 幀（0.25 秒）試一次
 
 function clone(s) {
@@ -41,8 +42,10 @@ function tryShot(base, i, dx, dy, aimX, aimY) {
   const oy = dy + C.droneH - 2;
   const v = G.launch(ox, oy, aimX, aimY); // 和遊戲一樣：辣椒醬會往下掉，角度照準心算
   s.waters.push({ x: ox, y: oy, vx: v.vx, vy: v.vy, g: v.g, ox, oy });
+  const id = base.smokers[i].id; // 用 id 找人：掉下去的這段時間前面有人走出畫面，陣列的位置會變（香蕉皮掉得慢才會遇到）
   for (let k = 0; k < 90 && s.waters.length && s.mode === 'play'; k++) G.step(s, idle);
-  return s.smokers[i] && s.smokers[i].state === 'fleeing' && s.stats.oops === oops;
+  const p = s.smokers.find((q) => q.id === id);
+  return !!p && p.state === 'fleeing' && s.stats.oops === oops;
 }
 
 function hittableNow(s, i) {

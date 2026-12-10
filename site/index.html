@@ -275,6 +275,16 @@
   .tut-text { font-size: calc(var(--ps) * 8px); line-height: 1.35; }
   .tut-text div + div { color: var(--accent); }
   #tutorial .hint { font-size: calc(var(--ps) * 7px); }
+  /* 12-10 封面換無人機：＜ ＞ 在無人機（x 178～192、y 約 75～86）兩邊 */
+  #title .arrow { position: absolute; top: calc(var(--s) * 72px); width: calc(var(--s) * 13px); height: calc(var(--s) * 15px); padding: 0; z-index: 1;
+    font: calc(var(--s) * 9px)/1 GamePixelTC, sans-serif; color: var(--shade); background: var(--ink); border: calc(var(--s) * 1px) solid var(--shade);
+    box-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 var(--shade); cursor: pointer; }
+  #title .arrow::after { content: ""; position: absolute; inset: calc(var(--s) * -6px); } /* 手指好按：看不見的範圍往外多 6 格 */
+  #wpnPrev { left: calc(var(--s) * 160px); }
+  #wpnNext { left: calc(var(--s) * 197px); }
+  .start .locked-only { display: none; }
+  #title.locked .start .mouse-only, #title.locked .start .touch-only { display: none !important; }
+  #title.locked .start .locked-only { display: inline; color: #f87070; }
   /* 12-10 換武器：三個圖示按鈕（1 格圖 ＝ --wu），選中的是黃底；沒解鎖的灰底黑影；點了不能換的會抖一下 */
   .weapons { --wu: calc(var(--s) * 1px); display: flex; gap: calc(var(--wu) * 2); }
   .wpn { padding: calc(var(--wu) * 2) calc(var(--wu) * 2); line-height: 0; background: var(--ink); border: calc(var(--wu)) solid var(--shade);
@@ -325,12 +335,13 @@
       <p class="tagline">本遊戲由二手菸受害者贊助播出</p>
       <h1 class="logo" aria-label="0人想吸你的二手菸"><i class="nosmoke" aria-hidden="true"></i><span class="lines"><span class="l1"><b class="zero">0</b>人想吸</span><span class="l2">你的二手菸</span></span></h1>
     </div>
+    <!-- 12-10：無人機兩邊的 ＜ ＞ 換一台無人機（換武器） -->
+    <button id="wpnPrev" class="arrow" type="button" aria-label="上一台無人機">＜</button>
+    <button id="wpnNext" class="arrow" type="button" aria-label="下一台無人機">＞</button>
     <div class="cover-bottom">
-      <div class="hint start"><span class="mouse-only">點一下或按空白鍵開始</span><span class="touch-only">點一下開始</span></div>
+      <div class="hint start"><span class="mouse-only">點一下或按空白鍵開始</span><span class="touch-only">點一下開始</span><span class="locked-only">這台還沒解鎖</span></div>
       <div class="row">
         <span class="best">最高分 <span data-best>0</span></span>
-        <!-- 12-10：換武器改成三個圖示（水槍、辣椒醬、還沒決定），沒解鎖的是黑影 -->
-        <div class="weapons" role="group" aria-label="換武器"><button class="wpn" type="button" data-weapon="water"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="chili"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="tbd"><canvas width="21" height="9"></canvas></button></div>
         <button id="howBtn" class="btn" type="button">怎麼玩</button>
       </div>
       <p class="keys-line mouse-only">方向鍵／WASD 移動・滑鼠瞄準・左鍵<span data-verb>射水</span>（按住連射）・Esc／P 暫停</p>
@@ -363,7 +374,7 @@
       </div>
       <p class="ads">【分類廣告】徵無人機駕駛，<span data-ad>會噴水</span>佳｜巷口雜貨店收舊報紙</p>
     </div>
-    <div class="weapons over-weapons" role="group" aria-label="換武器"><button class="wpn" type="button" data-weapon="water"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="chili"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="tbd"><canvas width="21" height="9"></canvas></button></div>
+    <div class="weapons over-weapons" role="group" aria-label="換武器"><button class="wpn" type="button" data-weapon="water"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="chili"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="banana"><canvas width="21" height="9"></canvas></button></div>
     <div class="again"><span class="mouse-only">點一下或按空白鍵再玩一次</span><span class="touch-only">點一下再玩一次</span></div>
   </div>
 

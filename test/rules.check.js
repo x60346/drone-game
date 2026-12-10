@@ -96,7 +96,94 @@ test('12-09 辣椒醬版：辣椒醬會往下掉（不是直線），但會掉�
   C.weapon = keep;
 });
 
-test('C5 按住左鍵連續噴出，每秒 12 發（看起來像水柱）', () => {
+test('12-10 香蕉皮：不管往哪裡瞄，都從無人機正下方垂直掉下去，越掉越快', () => {
+  const keep = C.weapon;
+  C.weapon = 'banana';
+  for (const [ax, ay] of [[60, 80], [-120, 90], [180, -20], [0, 0]]) {
+    const s = quiet();
+    s.drone = { x: 100, y: 20, vy: 0 };
+    const ox = s.drone.x + C.droneW / 2;
+    const oy = s.drone.y + C.droneH - 2;
+    G.step(s, { ...idle(), fire: true, aimX: ox + ax, aimY: oy + ay });
+    const w = s.waters[0];
+    const vy0 = w.vy;
+    run(s, idle(), 0.2);
+    assert.equal(w.vx, 0, '不會往旁邊飛');
+    assert.equal(w.x, ox, '一直在無人機正下方那一條線上');
+    assert.ok(w.vy > vy0 + 30, '越掉越快');
+    assert.ok(w.y > oy, '往下掉');
+  }
+  C.weapon = keep;
+});
+
+test('12-10 香蕉皮從上面掉，穿過樹（樹旁邊的人也打得到）', (ctx) => {
+  const keep = C.weapon;
+  ctx.after(() => { C.weapon = keep; });
+  C.weapon = 'banana';
+  const s = quiet();
+  const tree = { ...G.makeObstacle('tree', () => 0.5), x: 100, age: 0 };
+  s.obstacles.push(tree);
+  const top = Math.min(...G.obstacleRects(tree).map((r) => r.y));
+  const cx = Math.min(...G.obstacleRects(tree).map((r) => r.x)) + 2;
+  s.drone = { x: cx - C.droneW / 2, y: Math.max(0, top - 20), vy: 0 };
+  G.step(s, { ...idle(), fire: true, aimX: 0, aimY: 0 });
+  const w = s.waters[0];
+  run(s, idle(), 0.25);
+  assert.ok(!w.dead || w.y > top + 10, '沒有在樹頂被擋住');
+});
+
+test('12-10 香蕉皮一次丟一片：按住不放，0.3 秒才丟下一片', () => {
+  const keep = C.weapon;
+  C.weapon = 'banana';
+  const s = quiet();
+  let shots = 0;
+  const n = Math.round(3 / DT);
+  for (let i = 0; i < n; i++) {
+    const before = s.cooldown;
+    G.step(s, { ...idle(), fire: true, aimX: 200, aimY: 0 });
+    if (s.cooldown > before) shots++;
+  }
+  assert.ok(shots >= 10 && shots <= 11, `3 秒丟了 ${shots} 片`);
+  C.weapon = keep;
+});
+
+test('12-10 香蕉皮打到抽菸的人：滑倒、往右滑出畫面；打到路人：香蕉皮在頭上', (ctx) => {
+  const keep = C.weapon;
+  ctx.after(() => { C.weapon = keep; });
+  C.weapon = 'banana';
+  // 香蕉皮掉下去要 0.7 秒左右，街道會往左捲：要在目標前面（左邊，人會往左移過來）一點丟。試幾個提前量，挑打得中的
+  const lead = [...Array(40).keys()].map((i) => -30 - i * 2).find((ahead) => {
+    const t = quiet();
+    const q = smokerAt(t, 100);
+    t.drone = { x: q.x + 4 - C.droneW / 2 + ahead, y: 30, vy: 0 };
+    G.step(t, { ...idle(), fire: true, aimX: 0, aimY: 0 });
+    run(t, idle(), 1.5);
+    return q.state === 'fleeing';
+  });
+  assert.ok(lead !== undefined, '在前面一點丟，打得中');
+  const s = quiet();
+  const p = smokerAt(s, 100);
+  s.drone = { x: p.x + 4 - C.droneW / 2 + lead, y: 30, vy: 0 };
+  G.step(s, { ...idle(), fire: true, aimX: 0, aimY: 0 });
+  run(s, idle(), 1.5);
+  assert.equal(p.state, 'fleeing', '打中了');
+  assert.equal(p.slip, true, '是滑倒');
+  assert.equal(s.stats.hit, 1);
+  const x0 = p.x;
+  run(s, idle(), 0.5);
+  assert.ok(p.x - x0 > C.slipSpeed * 0.4, '往右滑走');
+  const s2 = quiet();
+  const q = { kind: 'student', x: 100, y: GROUND_Y - C.smokerH, h: C.smokerH, walk: 0, state: 'ok', age: 0 };
+  s2.walkers.push(q);
+  s2.drone = { x: q.x + 4 - C.droneW / 2 + lead, y: 30, vy: 0 };
+  G.step(s2, { ...idle(), fire: true, aimX: 0, aimY: 0 });
+  run(s2, idle(), 1.5);
+  assert.equal(q.state, 'wet', '打到路人');
+  assert.equal(q.peel, true, '香蕉皮在頭上');
+  assert.equal(s2.stats.oops, 1);
+});
+
+test('C5 按住左鍵連續噴出，每秒 12 發（看起來像水柱；香蕉皮除外）', { skip: C.weapon === 'banana' && '香蕉皮一次一片，另外測' }, () => {
   const s = quiet();
   let shots = 0;
   const n = Math.round(3 / DT);
@@ -258,7 +345,7 @@ test('O1 吊車的鋼梁會晃動，幅度不超過 3 像素', () => {
   assert.ok(Math.max(...xs) - Math.min(...xs) <= 6);
 });
 
-test('O3 水彈打到障礙物會被擋住，不加分', () => {
+test('O3 水彈打到障礙物會被擋住，不加分', { skip: C.weapon === 'banana' && '香蕉皮會穿過障礙物、煙圈（另外測）' }, () => {
   const s = quiet();
   treeAt(s, 100, 70);
   smokerAt(s, 130); // 樹幹後面站著抽菸的人
@@ -275,7 +362,7 @@ test('O3 水彈打到障礙物會被擋住，不加分', () => {
   assert.equal(s2.score, C.hitScore);
 });
 
-test('O3 高速時水彈也不會穿過細細的吊車鋼索', () => {
+test('O3 高速時水彈也不會穿過細細的吊車鋼索', { skip: C.weapon === 'banana' && '香蕉皮會穿過障礙物、煙圈（另外測）' }, () => {
   for (const time of [0, 180]) {
     for (let x0 = 94; x0 <= 100; x0 += 0.5) {
       const s = quiet();
@@ -335,7 +422,7 @@ test('T2 畫面外的人打不到；水彈整顆離開畫面才消失', () => {
   assert.equal(s2.waters.length, 1, '還有一部分在畫面裡');
 });
 
-test('C4 準心離槍口不到 1 像素，也照準心的方向射', () => {
+test('C4 準心離槍口不到 1 像素，也照準心的方向射', { skip: C.weapon === 'banana' && '香蕉皮不看準心' }, () => {
   const s = quiet();
   const ox = s.drone.x + C.droneW / 2;
   const oy = s.drone.y + C.droneH - 2;
@@ -798,7 +885,7 @@ test('P2 煙圈不是瞄準無人機：只往正上方飄', () => {
   assert.ok(Math.abs(o.x - (100 - C.baseScroll * DT)) < 1e-9, '水平只跟著地面捲動');
 });
 
-test('P2 水可以打散煙圈，打散不加分；撞到煙圈扣血', () => {
+test('P2 水可以打散煙圈，打散不加分；撞到煙圈扣血', { skip: C.weapon === 'banana' && '香蕉皮會穿過障礙物、煙圈（另外測）' }, () => {
   const s = quiet();
   s.obstacles.push({ type: 'ring', x: 120, y: 60, age: 0 });
   flatShot(s, 90, 63);

@@ -25,10 +25,15 @@
     waterSpeed: 260,
     fireInterval: 1 / 12, // C5：每秒 12 發，前後接起來看起來像一道水柱
     waterSize: 3,
-    // 武器：'water' 原本的水槍（直直飛）；'chili' 辣椒醬（12-09，會往下掉，拋物線）。封面上可以換
+    // 武器：'water' 原本的水槍（直直飛）；'chili' 辣椒醬（12-09，會往下掉，拋物線）；
+    // 'banana' 香蕉皮（12-10，不管往哪裡瞄，都從無人機正下方垂直掉下去）。封面上可以換
     weapon: 'water',
     sauceSpeed: 210, // 辣椒醬射出去的速度（像素／秒）
     sauceGravity: 260, // 往下掉的加速度（像素／秒²）
+    bananaInterval: 0.3, // 香蕉皮一次丟一片，不能像水一樣連射
+    bananaDrop: 30, // 剛放開時往下掉的速度（像素／秒）
+    bananaGravity: 320, // 越掉越快
+    slipSpeed: 95, // 踩到香蕉皮的人滑出畫面的速度
     hp: 3, // H1
     invincible: 1.5, // O2
     smokerW: 8,
@@ -616,12 +621,19 @@
     // 水槍：直線（C4）。辣椒醬：會往下掉，射出去的角度自動算好，讓它剛好掉在準心上
     const v = launch(ox, oy, input.aimX, input.aimY);
     s.waters.push({ x: ox, y: oy, vx: v.vx, vy: v.vy, g: v.g, ox, oy }); // ox、oy：發射點，畫水柱用
-    s.cooldown = C.fireInterval;
+    s.cooldown = C.weapon === 'banana' ? C.bananaInterval : C.fireInterval;
   }
 
   // 從 (ox, oy) 射向 (tx, ty)：回傳速度 vx、vy、重力 g、大約幾秒到 t。
   // 辣椒醬會往下掉：用拋物線公式算出比較平的那個角度，剛好經過準心；太遠搆不到就直接朝準心的方向射
   function launch(ox, oy, tx, ty) {
+    if (C.weapon === 'banana') {
+      // 香蕉皮：不看準心，從無人機正下方垂直掉。t：掉到準心那個高度大約幾秒
+      const v0 = C.bananaDrop;
+      const g = C.bananaGravity;
+      const dy = Math.max(0, ty - oy);
+      return { vx: 0, vy: v0, g, t: (-v0 + Math.sqrt(v0 * v0 + 2 * g * dy)) / g };
+    }
     const sauce = C.weapon === 'chili';
     const v = sauce ? C.sauceSpeed : C.waterSpeed;
     const g = sauce ? C.sauceGravity : 0;
@@ -681,7 +693,8 @@
       if (t !== null && t < best.t) best = { t, kind, target };
     };
     // 煙圈會被水打散（P2），其他障礙物只會擋住水（O3）
-    for (const o of s.obstacles) for (const r of obstacleRects(o)) consider(sweepHit(x0 - move, y0, sx + move, sy, r, half), o.type === 'ring' ? 'pop' : 'block', o);
+    // 12-10 香蕉皮從上面掉，穿過樹、招牌、鳥、煙圈（不然站在樹旁邊的人從上面永遠打不到）
+    if (C.weapon !== 'banana') for (const o of s.obstacles) for (const r of obstacleRects(o)) consider(sweepHit(x0 - move, y0, sx + move, sy, r, half), o.type === 'ring' ? 'pop' : 'block', o);
     // 剛被打中的人（跑走的、滴水的）擋住水一下（T3、P1）：擋住的水在他身上濺開，不加分也不扣分
     const shielding = (p) => (p.state === 'fleeing' ? p.hitT : p.wetT) < C.shield;
     for (const p of s.smokers) {
@@ -711,6 +724,7 @@
         const p = best.target;
         p.state = 'wet';
         p.wetT = 0;
+        if (C.weapon === 'banana') p.peel = true; // 香蕉皮掉在頭上
         s.score = Math.max(0, s.score - C.penalty); // P1：最低 0 分
         breakCombo(s); // A1：噴錯人，連擊歸零
         if (s.scoring !== 'smog') s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '-' + C.penalty, bad: true }); // 汙染條模式沒有分數，不跳數字
@@ -726,6 +740,7 @@
         const p = best.target;
         p.state = 'fleeing';
         p.runSeed = (p.x * 0.37) % 6.28; // 辣椒醬版：每個人亂跑的節奏不一樣
+        if (C.weapon === 'banana') p.slip = true; // 香蕉皮版：踩到滑倒，滑出畫面
         p.hitT = 0;
         // A1：連擊倍率：連續噴中第 n 個是 ×n（最多 ×5）
         s.combo.count += 1;
@@ -798,7 +813,7 @@
       if (p.state !== 'smoking') {
         // 辣椒醬版：辣到亂跑，忽前忽後，但整體還是往右跑掉（平均和水槍版一樣快，一下子會往回跑）
         const t = p.hitT || 0;
-        p.x += (C.weapon === 'chili' ? C.fleeSpeed * (1 + 1.15 * Math.sin(t * 7 + (p.runSeed || 0))) : C.fleeSpeed) * DT;
+        p.x += (p.slip ? C.slipSpeed : C.weapon === 'chili' ? C.fleeSpeed * (1 + 1.15 * Math.sin(t * 7 + (p.runSeed || 0))) : C.fleeSpeed) * DT;
         if (p.hitT !== undefined) p.hitT += DT;
         continue;
       }
