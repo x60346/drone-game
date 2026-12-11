@@ -38,7 +38,7 @@ function tryShot(base, i, dx, dy, aimX, aimY) {
   s.drone.x = dx;
   s.drone.y = dy;
   const oops = s.stats.oops;
-  const ox = dx + C.droneW / 2;
+  const ox = G.dropX(s.drone);
   const oy = dy + C.droneH - 2;
   const v = G.launch(ox, oy, aimX, aimY); // 和遊戲一樣：辣椒醬會往下掉，角度照準心算
   s.waters.push({ x: ox, y: oy, vx: v.vx, vy: v.vy, g: v.g, ground: v.ground, ox, oy });
