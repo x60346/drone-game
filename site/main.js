@@ -233,7 +233,7 @@
   // 照瞄準方向算出要射的點（遊戲座標）；方向接近某人現在的位置就對準他，實際射向他會走到的地方（提前量）
   function aimPoint() {
     const d = game.drone;
-    const ox = d.x + C.droneW / 2;
+    const ox = G.dropX(d);
     const oy = d.y + C.droneH - 2;
     const want = Math.atan2(aimDir.y, aimDir.x);
     let pick = null;
@@ -1012,7 +1012,7 @@
       ctx.drawImage(c, x - 2, y - 6);
       return;
     }
-    const ox = x + C.droneW / 2;
+    const ox = G.dropX({ x });
     const oy = y + C.droneH - 2;
     if (BANANA) {
       // 香蕉皮：一片一片從正下方掉下去，跟著街道往左（街道每秒捲 20），落地攤著繼續往左
@@ -1921,8 +1921,8 @@
   }
   function stream(s, tx, ty) {
     const d = s.drone;
-    if (C.weapon === 'banana') d.x = tx - C.droneW / 2; // 香蕉皮只會垂直掉：教學圖上把無人機擺在目標正上方
-    const ox = d.x + C.droneW / 2;
+    if (C.weapon === 'banana') d.x = tx - (G.dropX({ x: 0 })); // 香蕉皮只會垂直掉：教學圖上把無人機前端擺在目標正上方
+    const ox = G.dropX(d);
     const oy = d.y + C.droneH - 2;
     const len = Math.hypot(tx - ox, ty - oy);
     const v = G.launch(ox, oy, tx, ty);

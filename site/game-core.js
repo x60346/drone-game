@@ -638,9 +638,14 @@
     }
   }
 
+  // 從哪裡射出去：水槍、辣椒醬在無人機中間；香蕉皮在無人機前端（右邊）掉下去（12-11）
+  function dropX(d) {
+    return C.weapon === 'banana' ? d.x + C.droneW - 3 : d.x + C.droneW / 2;
+  }
+
   function fire(s, input) {
     const d = s.drone;
-    const ox = d.x + C.droneW / 2;
+    const ox = dropX(d);
     const oy = d.y + C.droneH - 2;
     // 水槍：直線（C4）。辣椒醬：會往下掉，射出去的角度自動算好，讓它剛好掉在準心上
     const v = launch(ox, oy, input.aimX, input.aimY);
@@ -1064,7 +1069,7 @@
 
   const api = {
     W, H, GROUND_Y, LANES, WALK_TOP, SKY_BOTTOM, DT, C, BIRD_TYPES, phaseAt, phaseMix, OBSTACLE_TYPES, COO_TEXT, SIGN_TEXTS, SIGN_W,
-    createGame, step, launch, comboMul, percent, endSmog, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
+    createGame, step, launch, dropX, comboMul, percent, endSmog, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GameCore = api;

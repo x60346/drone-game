@@ -211,6 +211,7 @@ const ALL_MUTANTS = [
   ['12-10 香蕉皮垂直掉（不看準心）', 'core', 'return { vx: 0, vy: v0, g, ground: true, t:', 'return { vx: 30, vy: v0, g, ground: true, t:'],
   ['12-10 香蕉皮落地後跟著街道往左', 'core', 'const sx = w.ground ? -move : w.vx * DT;', 'const sx = w.vx * DT;'],
   ['12-10 香蕉皮水花跟著街道', 'core', 'if (p.ground) p.x -= move;', ''],
+  ['12-11 香蕉皮從無人機前端掉', 'core', "C.weapon === 'banana' ? d.x + C.droneW - 3 :", "C.weapon === 'banana' ? d.x + C.droneW / 2 :"],
   ['12-10 網址 ?reset 清掉解鎖', 'main', 'for (const k of [PLAYED_KEY, CLEARED_KEY, WEAPON_KEY]) localStorage.removeItem(k);', ''],
   ['12-10 舊玩家自動解鎖只做一次', 'main', 'if (localStorage.getItem(MIGRATED_KEY) === null) {', 'if (true) {'],
   ['12-10 香蕉皮局：抽菸的人左邊不放障礙物', 'core', "const bananaBlocked = (a, b, l, r) => C.weapon === 'banana' &&", 'const bananaBlocked = (a, b, l, r) => false &&'],

@@ -102,7 +102,7 @@ test('12-10 香蕉皮：不管往哪裡瞄，都從無人機正下方掉下去�
   for (const [ax, ay] of [[60, 80], [-120, 90], [180, -20], [0, 0]]) {
     const s = quiet();
     s.drone = { x: 100, y: 20, vy: 0 };
-    const ox = s.drone.x + C.droneW / 2;
+    const ox = s.drone.x + C.droneW - 3; // 無人機前端
     const oy = s.drone.y + C.droneH - 2;
     const sx0 = s.scrollX; // 丟出去的那一幀也會跟著捲
     G.step(s, { ...idle(), fire: true, aimX: ox + ax, aimY: oy + ay });
@@ -224,7 +224,7 @@ test('12-10 香蕉皮打到抽菸的人：滑倒、往右滑出畫面；打到�
   const lead = [0, 2, -2, 4, -4, 6, -6].find((ahead) => {
     const t = quiet();
     const q = smokerAt(t, 100);
-    t.drone = { x: q.x + 4 - C.droneW / 2 + ahead, y: 30, vy: 0 };
+    t.drone = { x: q.x + 4 - G.dropX({ x: 0 }) + ahead, y: 30, vy: 0 };
     G.step(t, { ...idle(), fire: true, aimX: 0, aimY: 0 });
     run(t, idle(), 1.5);
     return q.state === 'fleeing';
@@ -232,7 +232,7 @@ test('12-10 香蕉皮打到抽菸的人：滑倒、往右滑出畫面；打到�
   assert.ok(lead !== undefined, '在正上方丟，打得中');
   const s = quiet();
   const p = smokerAt(s, 100);
-  s.drone = { x: p.x + 4 - C.droneW / 2 + lead, y: 30, vy: 0 };
+  s.drone = { x: p.x + 4 - G.dropX({ x: 0 }) + lead, y: 30, vy: 0 };
   G.step(s, { ...idle(), fire: true, aimX: 0, aimY: 0 });
   run(s, idle(), 1.5);
   assert.equal(p.state, 'fleeing', '打中了');
