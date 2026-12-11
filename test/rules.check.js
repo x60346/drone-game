@@ -216,7 +216,7 @@ test('12-10 香蕉皮一次丟一片：按住不放，0.3 秒才丟下一片', (
   C.weapon = keep;
 });
 
-test('12-11 香蕉皮在正上方丟就打得到：穿過阿伯頭上的煙圈；走路的人也打得到', (ctx) => {
+test('12-11 香蕉皮在正上方丟就打得到：阿伯頭上的煙圈先被打散，下一片打到阿伯；走路的人也打得到', (ctx) => {
   const keep = C.weapon;
   ctx.after(() => { C.weapon = keep; });
   C.weapon = 'banana';
@@ -228,9 +228,13 @@ test('12-11 香蕉皮在正上方丟就打得到：穿過阿伯頭上的煙圈�
   s.obstacles.push(ring);
   s.drone = { x: p.x + C.smokerW / 2 - front, y: 10, vy: 0 };
   G.step(s, { ...idle(), fire: true, aimX: 0, aimY: 0 });
+  for (let i = 0; i < 120 && s.waters.length; i++) G.step(s, idle()); // 等這一片落定就好（等太久阿伯會捲出畫面）
+  assert.ok(ring.dead, '香蕉皮把煙圈打散（12-11：不能穿過，不然煙圈會撞到無人機）');
+  assert.equal(p.state, 'smoking', '這一片被煙圈擋住');
+  s.drone.x = p.x + C.smokerW / 2 - front;
+  G.step(s, { ...idle(), fire: true, aimX: 0, aimY: 0 });
   run(s, idle(), 1.5);
-  assert.equal(p.state, 'fleeing', '穿過煙圈打到阿伯');
-  assert.ok(!ring.dead, '煙圈還在（香蕉皮不會把煙圈打散）');
+  assert.equal(p.state, 'fleeing', '下一片打到阿伯');
   // 往右走的人，從最高的地方在他正上方丟
   const t = quiet();
   const q = smokerAt(t, 120);

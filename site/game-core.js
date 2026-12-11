@@ -724,8 +724,7 @@
       if (t !== null && t < best.t) best = { t, kind, target };
     };
     // 煙圈會被水打散（P2），其他障礙物只會擋住水（O3）
-    // 12-11 試玩：香蕉皮穿過煙圈（阿伯頭上一直有煙圈，從正上方丟會先被煙圈吃掉）
-    for (const o of s.obstacles) if (!(w.ground && o.type === 'ring')) for (const r of obstacleRects(o)) consider(sweepHit(x0 - move, y0, sx + move, sy, r, half), o.type === 'ring' ? 'pop' : 'block', o);
+    for (const o of s.obstacles) for (const r of obstacleRects(o)) consider(sweepHit(x0 - move, y0, sx + move, sy, r, half), o.type === 'ring' ? 'pop' : 'block', o);
     // 剛被打中的人（跑走的、滴水的）擋住水一下（T3、P1）：擋住的水在他身上濺開，不加分也不扣分
     const shielding = (p) => (p.state === 'fleeing' ? p.hitT : p.wetT) < C.shield;
     for (const p of s.smokers) {
