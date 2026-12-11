@@ -216,6 +216,32 @@ test('12-10 香蕉皮一次丟一片：按住不放，0.3 秒才丟下一片', (
   C.weapon = keep;
 });
 
+test('12-11 香蕉皮在正上方丟就打得到：穿過阿伯頭上的煙圈；走路的人也打得到', (ctx) => {
+  const keep = C.weapon;
+  ctx.after(() => { C.weapon = keep; });
+  C.weapon = 'banana';
+  const front = G.dropX({ x: 0 });
+  // 阿伯頭上有煙圈
+  const s = quiet();
+  const p = smokerAt(s, 120);
+  const ring = { type: 'ring', x: p.x + 1, y: p.y - 20, age: 0 };
+  s.obstacles.push(ring);
+  s.drone = { x: p.x + C.smokerW / 2 - front, y: 10, vy: 0 };
+  G.step(s, { ...idle(), fire: true, aimX: 0, aimY: 0 });
+  run(s, idle(), 1.5);
+  assert.equal(p.state, 'fleeing', '穿過煙圈打到阿伯');
+  assert.ok(!ring.dead, '煙圈還在（香蕉皮不會把煙圈打散）');
+  // 往右走的人，從最高的地方在他正上方丟
+  const t = quiet();
+  const q = smokerAt(t, 120);
+  q.move = 'walk';
+  q.walk = 1;
+  t.drone = { x: q.x + C.smokerW / 2 - front, y: 0, vy: 0 };
+  G.step(t, { ...idle(), fire: true, aimX: 0, aimY: 0 });
+  run(t, idle(), 1.5);
+  assert.equal(q.state, 'fleeing', '走路的人在正上方丟也打得到');
+});
+
 test('12-10 香蕉皮打到抽菸的人：滑倒、往右滑出畫面；打到路人：香蕉皮在頭上', (ctx) => {
   const keep = C.weapon;
   ctx.after(() => { C.weapon = keep; });
