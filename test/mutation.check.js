@@ -214,6 +214,7 @@ const ALL_MUTANTS = [
   ['12-11 香蕉皮從無人機前端掉', 'core', "C.weapon === 'banana' ? d.x + C.droneW - 3 :", "C.weapon === 'banana' ? d.x + C.droneW / 2 :"],
   ['12-11 香蕉皮整片碰到就算', 'core', 'const half = w.ground ? 3.5 : C.waterSize / 2;', 'const half = C.waterSize / 2;'],
   ['12-11 香蕉皮掉得快一點', 'core', 'bananaGravity: 560,', 'bananaGravity: 320,'],
+  ['12-11 通關時先停著等天亮', 'core', "if (s.mode === 'clearing' && s.overTimer >= C.dawn.light) {", "if (s.mode === 'clearing') {"],
   ['12-10 網址 ?reset 清掉解鎖', 'main', 'for (const k of [PLAYED_KEY, CLEARED_KEY, WEAPON_KEY]) localStorage.removeItem(k);', ''],
   ['12-10 舊玩家自動解鎖只做一次', 'main', 'if (localStorage.getItem(MIGRATED_KEY) === null) {', 'if (true) {'],
   ['12-10 香蕉皮局：抽菸的人左邊不放障礙物', 'core', "const bananaBlocked = (a, b, l, r) => C.weapon === 'banana' &&", 'const bananaBlocked = (a, b, l, r) => false &&'],

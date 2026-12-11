@@ -43,7 +43,7 @@
       walk: '#6c5c60', walkLine: '#56484c', curb: '#4c4852', road: '#282838', roadLine: '#b8a878',
       fence: '#2c5238', fenceLight: '#406c4c', scaffold: '#5c4632',
       haze: 'rgba(16, 24, 64, 0.32)', farHaze: 'rgba(24, 32, 80, 0.3)',
-      light: 0.72, signLight: 1, people: 0.95, stars: 1, glow: 1, wallLight: 0.42, lit: 0.55, winDark: '#1a2036',
+      light: 0.72, signLight: 1, people: 0.95, stars: 1, glow: 1, wallLight: 0.42, lit: 0.55, winDark: '#1a2036', sun: 0,
     },
   };
   THEMES.day.signLight = 1;
@@ -53,6 +53,8 @@
   THEMES.day.wallLight = 1; // 街屋外牆的明暗（外牆顏色每棟固定，天黑時壓暗）
   THEMES.day.lit = 1; // 幾成窗戶亮著（白天的窗戶都一樣）
   THEMES.day.winDark = THEMES.day.win;
+  THEMES.day.sun = 0;
+  THEMES.dusk.sun = 0;
 
   // 兩個色調混色（t：0～1）。每 1/32 存一份，不用每一幀重算
   function mixColor(a, b, t) {
@@ -83,6 +85,9 @@
     }
     return (mixCache[key] = out);
   }
+  // 12-11 通關的清晨：夜晚和白天中間，天空粉橘、太陽升起（報紙通關照片也用這個）
+  THEMES.dawn = { ...mixTheme('night', 'day', 0.55), name: '清晨', sky: ['#4c4c8c', '#e8909a', '#fcd09c'], stars: 0, glow: 0, sun: 1,
+    haze: 'rgba(252, 196, 160, 0.3)', farHaze: 'rgba(252, 180, 150, 0.32)' };
 
   // 角色、鳥的明暗（天黑時整體壓暗一點；外框不變）。只用幾個固定的值，圖案才不會一直重畫
   let ambient = 1;
@@ -851,6 +856,26 @@
     }
   }
 
+  // 12-11 通關的清晨：太陽從右邊的大樓後面慢慢升起（k：0～1），點陣的圓和一圈圈光暈
+  const SUN_X = 196;
+  // 點陣的實心圓（一排一排畫，邊緣是方格）
+  function pixDisc(ctx, cx, cy, r, c, a) {
+    ctx.globalAlpha = a;
+    for (let dy = -r; dy <= r; dy++) {
+      const w = Math.round(Math.sqrt(r * r - dy * dy));
+      rect(ctx, cx - w, cy + dy, w * 2 + 1, 1, c);
+    }
+    ctx.globalAlpha = 1;
+  }
+  const sunY = (k) => Math.round(72 - 46 * k); // 升到屋頂上面
+  function drawSun(ctx, k) {
+    const cy = sunY(k);
+    pixDisc(ctx, SUN_X, cy, 26, '#f8d8a0', 0.18 * k);
+    pixDisc(ctx, SUN_X, cy, 18, '#fce4b0', 0.28 * k);
+    pixDisc(ctx, SUN_X, cy, 11, '#fff0c8', 0.5 * k);
+    pixDisc(ctx, SUN_X, cy, 7, '#fff8e0', k);
+  }
+
   function drawStreet(ctx, scrollX, T) {
     rect(ctx, 0, 0, W, 50, T.sky[0]);
     rect(ctx, 0, 50, W, 30, T.sky[1]);
@@ -865,6 +890,7 @@
       rect(ctx, 204, 15, 3, 3, '#e0d4a0');
       ctx.globalAlpha = 1;
     }
+    if (T.sun > 0) drawSun(ctx, T.sun);
     drawFar(ctx, scrollX, T);
     ctx.fillStyle = T.farHaze;
     ctx.fillRect(0, 0, W, WALK_TOP);
@@ -884,6 +910,10 @@
     // 霧：背景調淡、對比壓低，前景的障礙物和抽菸的人才跳得出來（12-07 試玩：畫面太花）
     ctx.fillStyle = T.haze;
     ctx.fillRect(0, 0, W, WALK_TOP);
+    if (T.sun > 0) {
+      // 清晨的陽光灑在街上：右上方暖暖的一大圈光
+      for (const r of [150, 110, 70]) pixDisc(ctx, SUN_X, sunY(T.sun), r, '#ffd8a0', 0.16 * T.sun);
+    }
     // 人行道（紅磚和灰磚交錯）
     rect(ctx, 0, WALK_TOP, W, GROUND_Y - WALK_TOP, T.walk);
     for (let y = WALK_TOP + 3; y < GROUND_Y; y += 4) {

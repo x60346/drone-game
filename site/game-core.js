@@ -88,6 +88,7 @@
     clearAt: 90, // E1：撐到第 90 秒（夜晚結束）就通關（12-08：原本 180，縮短一半）
     denseAt: 90, // D2：第幾秒人和障礙物最密（跟著一局的長度）
     crashKick: 110, // H2：最後一撞往上彈的速度（像素／秒）
+    dawn: { light: 2.2, fly: 1.8 }, // 12-11 通關：天色先慢慢變亮（light 秒，無人機停在原地），再迎著太陽飛走（fly 秒）
     bustScene: 5, // E2：被抓後播「拉遠到房間、警察破門」動畫的秒數，播完才出現報紙
     bustLimit: 6, // E2：噴錯幾個路人會被警察抓
     hpBonus: 300, // E1：通關時每剩一格血加幾分
@@ -979,13 +980,15 @@
         s.events.push('clear');
       }
     } else if (s.mode === 'clearing' || s.mode === 'busted') {
-      // 通關：無人機往右上方飛走；被抓：停在原地。停一下再結束
-      if (s.mode === 'clearing') {
-        d.x += 90 * DT;
-        d.y -= 45 * DT;
+      // 通關：天色先變亮、無人機停在原地，再越飛越快往右上方的太陽飛走；被抓：停在原地。
+      // 這時候遊戲已經結束，撞到東西不會扣血（碰撞只在 play 裡算）
+      if (s.mode === 'clearing' && s.overTimer >= C.dawn.light) {
+        const f = s.overTimer - C.dawn.light;
+        d.x += (40 + 150 * f) * DT;
+        d.y -= (20 + 60 * f) * DT;
       }
       s.overTimer += DT;
-      if (s.overTimer >= (s.mode === 'busted' ? C.bustScene : 1.5)) {
+      if (s.overTimer >= (s.mode === 'busted' ? C.bustScene : C.dawn.light + C.dawn.fly)) {
         s.mode = 'over';
         s.events.push('over');
       }

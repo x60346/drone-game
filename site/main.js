@@ -1111,7 +1111,9 @@
   function renderGame(g, opts = {}) {
     ctx.imageSmoothingEnabled = false;
     const mix = G.phaseMix(g.time);
-    T = opts.theme || S.mixTheme(mix.from, mix.to, mix.t);
+    // 12-11 通關：遊戲結束後天色從夜晚慢慢變成清晨
+    const dawnK = g.ending && g.ending.kind === 'clear' ? Math.min(1, g.overTimer / C.dawn.light) : 0;
+    T = opts.theme || (dawnK > 0 ? S.mixTheme('night', 'dawn', dawnK) : S.mixTheme(mix.from, mix.to, mix.t));
     S.setAmbient(T.people);
     S.setOutline(T.glow >= 0.6 ? NIGHT_RIM : null); // 12-08 色彩辨識：夜晚外框改淡色
     S.drawStreet(ctx, g.scrollX, T);
@@ -1605,7 +1607,7 @@
 
   // 通關：凌晨的街道，太陽剛升起，一台背光的無人機朝朝陽飛去
   function photoClear(pctx, g) {
-    const dawn = { ...S.mixTheme('night', 'day', 0.55), sky: ['#3c3c7c', '#d8808c', '#f8c890'], stars: 0, glow: 0 };
+    const dawn = { ...S.THEMES.dawn, sun: 0 }; // 照片自己畫太陽
     snap(pctx, photoScene(g, { time: 0 }), 150, 46, 1, null, dawn);
     // 太陽和光芒
     pctx.fillStyle = 'rgba(255, 230, 160, 0.35)';

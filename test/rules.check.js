@@ -1516,7 +1516,7 @@ test('R2 手機搖桿：拖越遠飛越快，最快和鍵盤一樣', () => {
 });
 
 // ---------- 第四階段：遊戲會結束（E） ----------
-test('E1 撐到第 90 秒就通關（12-08：原本 180）：剩下的血每格加 300 分，無人機飛走，1.5 秒後結束', () => {
+test('E1 撐到第 90 秒就通關（12-08：原本 180）：剩下的血每格加 300 分；天色變亮時無人機停著，再往右上飛走（12-11）', () => {
   const s = quiet();
   s.hp = 2;
   s.score = 500;
@@ -1531,10 +1531,13 @@ test('E1 撐到第 90 秒就通關（12-08：原本 180）：剩下的血每格�
   assert.ok(s.events.includes('clear'));
   const x = s.drone.x;
   const y = s.drone.y;
+  run(s, idle(), C.dawn.light - 0.2);
+  assert.equal(s.drone.x, x, '天色變亮時停在原地');
+  assert.equal(s.drone.y, y);
   run(s, idle(), 1);
   assert.ok(s.drone.x > x && s.drone.y < y, '往右上飛走');
   assert.equal(s.mode, 'clearing');
-  run(s, idle(), 0.6);
+  run(s, idle(), C.dawn.light + C.dawn.fly - (C.dawn.light - 0.2) - 1 + 0.1);
   assert.equal(s.mode, 'over');
 });
 
@@ -1549,6 +1552,14 @@ test('E1 通關後撞到東西不扣血、水不算分', () => {
   run(s, idle(), 0.3);
   assert.equal(s.hp, C.hp);
   assert.equal(p.state, 'smoking');
+  // 12-11：天色變亮、飛走的整段都不會墜機（樹、鳥一直擺在無人機身上）
+  for (let i = 0; i < Math.round((C.dawn.light + C.dawn.fly) / DT) && s.mode === 'clearing'; i++) {
+    treeAt(s, s.drone.x + 4, s.drone.y - 4);
+    G.step(s, idle());
+    assert.equal(s.hp, C.hp, '不扣血');
+    assert.notEqual(s.mode, 'falling', '不會墜機');
+  }
+  assert.equal(s.mode, 'over');
 });
 
 test('E2 噴錯 6 個路人：當下被抓，播完被抓動畫（C.bustScene 秒）後結束；5 個還不會', () => {
