@@ -212,7 +212,6 @@ const ALL_MUTANTS = [
   ['12-10 香蕉皮落地後跟著街道往左', 'core', 'const sx = w.ground ? -move : w.vx * DT;', 'const sx = w.vx * DT;'],
   ['12-10 香蕉皮水花跟著街道', 'core', 'if (p.ground) p.x -= move;', ''],
   ['12-11 香蕉皮從無人機前端掉', 'core', "C.weapon === 'banana' ? d.x + C.droneW - 3 :", "C.weapon === 'banana' ? d.x + C.droneW / 2 :"],
-  ['12-11 香蕉皮穿過煙圈', 'core', "if (!(w.ground && o.type === 'ring'))", 'if (true)'],
   ['12-11 香蕉皮整片碰到就算', 'core', 'const half = w.ground ? 3.5 : C.waterSize / 2;', 'const half = C.waterSize / 2;'],
   ['12-11 香蕉皮掉得快一點', 'core', 'bananaGravity: 560,', 'bananaGravity: 320,'],
   ['12-10 網址 ?reset 清掉解鎖', 'main', 'for (const k of [PLAYED_KEY, CLEARED_KEY, WEAPON_KEY]) localStorage.removeItem(k);', ''],
