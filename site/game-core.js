@@ -32,7 +32,7 @@
     sauceGravity: 260, // 往下掉的加速度（像素／秒²）
     bananaInterval: 0.3, // 香蕉皮一次丟一片，不能像水一樣連射
     bananaDrop: 30, // 剛放開時往下掉的速度（像素／秒）
-    bananaGravity: 320, // 越掉越快
+    bananaGravity: 560, // 越掉越快（12-11：320→560，掉得快一點，走路的人在正上方丟也打得到）
     slipSpeed: 95, // 踩到香蕉皮的人滑出畫面的速度
     hp: 3, // H1
     invincible: 1.5, // O2
@@ -710,7 +710,8 @@
       w.dead = true; // 結束了，還在空中的水不算分
       return;
     }
-    const half = C.waterSize / 2;
+    // 12-11 試玩：香蕉皮整片（7 像素寬）碰到人就算，不是只看中間一點；在正上方丟才會剛好打到
+    const half = w.ground ? 3.5 : C.waterSize / 2;
     const x0 = w.x;
     const y0 = w.y;
     const g = w.g || 0; // 辣椒醬會往下掉
@@ -723,7 +724,8 @@
       if (t !== null && t < best.t) best = { t, kind, target };
     };
     // 煙圈會被水打散（P2），其他障礙物只會擋住水（O3）
-    for (const o of s.obstacles) for (const r of obstacleRects(o)) consider(sweepHit(x0 - move, y0, sx + move, sy, r, half), o.type === 'ring' ? 'pop' : 'block', o);
+    // 12-11 試玩：香蕉皮穿過煙圈（阿伯頭上一直有煙圈，從正上方丟會先被煙圈吃掉）
+    for (const o of s.obstacles) if (!(w.ground && o.type === 'ring')) for (const r of obstacleRects(o)) consider(sweepHit(x0 - move, y0, sx + move, sy, r, half), o.type === 'ring' ? 'pop' : 'block', o);
     // 剛被打中的人（跑走的、滴水的）擋住水一下（T3、P1）：擋住的水在他身上濺開，不加分也不扣分
     const shielding = (p) => (p.state === 'fleeing' ? p.hitT : p.wetT) < C.shield;
     for (const p of s.smokers) {
