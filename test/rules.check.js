@@ -1675,58 +1675,74 @@ test('A1 噴錯路人、撞到東西，連擊歸零', () => {
 });
 
 // ---------- 百分比計分、固定關卡（try/modes） ----------
-test('汙染條 smog：汙染 ＝ 跑掉的比例 × 巡邏了多久；只有沒噴到、走出畫面的人才算跑掉；空氣品質 ＝ 100 － 汙染', () => {
-  const s = quiet();
-  s.scoring = 'smog';
-  assert.equal(G.createGame(5, { scoring: 'smog' }).smog, 0);
-  // 三個人站在畫面裡：一直待在畫面裡不算汙染
-  s.smokers = [];
-  for (const x of [30, 60, 200]) s.smokers.push({ x, y: 130, state: 'smoking', seen: true, age: 0, move: 'stand', look: 0, walk: 0 });
-  run(s, idle(), 0.5);
-  assert.equal(s.smog, 0, '還在畫面裡的不算');
-  // 噴熄第一個，讓三個都捲出畫面左邊
-  s.smokers[0].state = 'fleeing';
-  s.smokers[0].hitT = 0;
-  s.stats.hit = 1;
-  let missed = 0;
-  for (let i = 0; i < 60 * 5; i++) {
-    G.step(s, idle());
-    missed += s.events.filter((e) => e === 'missed').length;
-    s.events.length = 0;
-  }
-  assert.equal(s.missedN, 2, '兩個沒噴到的跑掉');
-  assert.ok(Math.abs(s.smog - 100 * (s.time / C.clearAt) * (2 / 3)) < 1e-9, '跑掉 2／3，乘上巡邏了多久：' + s.smog);
-  assert.equal(missed, 2, '每個跑掉的人只算一次');
-  // 還沒走進畫面就不算（從右邊外面生出來的人）
+test('12-13 汙染條：開局先算好這一局有幾個抽菸的人；一開始全是煙，每噴到一個乾淨 1／N；跑掉的不影響分數', () => {
+  const s = G.createGame(5, { scoring: 'smog', plan: true });
+  assert.ok(s.total > 20, '算好人數：' + s.total);
+  assert.equal(s.smog, 100, '一開始全是煙');
+  assert.equal(G.percent(s), 0);
   const t = quiet();
   t.scoring = 'smog';
-  t.smokers.push({ x: W + 10, y: 130, state: 'smoking', age: 0, move: 'walk', look: 0, walk: 1 });
-  run(t, idle(), 1);
-  assert.equal(t.smog, 0, '沒進過畫面的不算');
-  // 從右邊迎面衝過來的飆車族（12-09）：進畫面前不算，從左邊騎出去才算
-  const b = quiet();
-  b.scoring = 'smog';
-  b.smokers.push({ kind: 'smoker', x: W + 4, y: LANES[2] - 14, h: 14, w: 16, lane: 2, move: 'ride', look: 4, walk: -1, face: 0, state: 'smoking', age: 0 });
-  G.step(b, idle());
-  assert.equal(b.smog, 0, '還在右邊外面');
-  run(b, idle(), 3);
-  assert.equal(b.missedN, 1, '騎出左邊');
-  assert.ok(Math.abs(b.smog - 100 * (b.time / C.clearAt)) < 1e-9, '一個都沒噴到：' + b.smog);
-  s.smog = 37.4;
-  assert.equal(G.percent(s), 62, '空氣品質 ＝ 100 － 汙染（無條件捨去）');
+  t.total = 40;
+  t.smokers = [];
+  for (const x of [30, 60, 200]) t.smokers.push({ x, y: 130, state: 'smoking', age: 0, move: 'stand', look: 0, walk: 0 });
+  G.step(t, idle());
+  assert.equal(t.shownN, 3, '走進畫面的人');
+  assert.equal(t.smog, 100, '還沒噴到人');
+  t.stats.hit = 1;
+  G.step(t, idle());
+  assert.ok(Math.abs(t.smog - 100 * (1 - 1 / 40)) < 1e-9, '噴到 1 個：乾淨 1／40');
+  assert.equal(G.percent(t), 2, '1／40 ＝ 2.5% → 2%');
+  t.stats.hit = 29;
+  G.step(t, idle());
+  assert.equal(G.percent(t), 72, '29／40 ＝ 72.5%');
+  // 讓沒噴到的人跑出畫面：分數不變，只有 missedN 變多（畫面變灰）
+  for (const p of t.smokers) p.x = -C.smokerW - 1; // 剛走出左邊（再遠會被移掉）
+  G.step(t, idle());
+  assert.equal(t.missedN, 3);
+  assert.equal(G.percent(t), 72, '跑掉的人不扣分');
+  t.stats.hit = 40;
+  G.step(t, idle());
+  assert.equal(G.percent(t), 100);
+  t.stats.hit = 9;
+  t.total = 20;
+  G.step(t, idle());
+  assert.equal(G.percent(t), 45, '9／20 剛好 45%（小數誤差不會變 44）');
 });
 
-test('汙染條 smog：墜毀時剩下沒巡邏的時間全部算汙染', () => {
+test('12-13 汙染條：開局算的人數和實際玩的時候走進畫面的人數一樣（不管怎麼玩）', () => {
+  const keep = { w: C.weapon, bust: C.bustLimit };
+  C.bustLimit = 1e9;
+  try {
+    for (const w of ['water', 'chili', 'banana']) {
+      C.weapon = w;
+      for (const seed of [1, 7]) {
+        const s = G.createGame(seed, { scoring: 'smog', plan: true });
+        s.hp = 1e9;
+        let k = 0;
+        while (s.mode === 'play') {
+          k++;
+          G.step(s, { ...idle(), fire: true, aimX: (k * 37) % W, aimY: 90 + (k * 13) % 60, up: k % 90 < 20, right: k % 70 < 30, left: k % 110 < 25 });
+        }
+        assert.ok(s.stats.hit > 0, '有噴到人');
+        assert.equal(s.shownN, s.total, `${w} seed ${seed}：開局算 ${s.total}，實際 ${s.shownN}`);
+      }
+    }
+  } finally {
+    C.weapon = keep.w;
+    C.bustLimit = keep.bust;
+  }
+});
+
+test('12-13 汙染條：墜毀、被抓時，沒噴到的就算沒噴到（分數停在當下）', () => {
   const s = quiet();
   s.scoring = 'smog';
-  s.smog = 20;
-  s.time = C.clearAt / 2; // 撐了一半
-  G.endSmog(s);
-  assert.equal(s.smogEnd, 70, '巡邏的一半跑掉了 20 ＋ 沒巡邏的一半 50 ＝ 70');
-  assert.equal(G.percent(s), 30, '墜毀的當下就是最後成績（最高分在這時候存）');
-  s.time = C.clearAt;
-  G.endSmog(s);
-  assert.equal(s.smogEnd, 20, '撐到最後就不會再漲');
+  s.total = 50;
+  s.stats.hit = 10;
+  G.step(s, idle());
+  assert.equal(G.percent(s), 20);
+  s.mode = 'falling';
+  run(s, idle(), 2);
+  assert.equal(G.percent(s), 20, '墜毀後不再變');
 });
 
 test('汙染條 smog：整關一個都沒噴就是 0%；全部噴熄是 100%；噴一半大約 50%', () => {
@@ -1754,7 +1770,6 @@ test('12-09 試玩：一個都沒噴，不管飛到什麼時候墜毀或被抓�
     s.hp = 1e9;
     while (s.time < at) G.step(s, idle());
     assert.ok(s.missedN > 0, '有人跑掉');
-    G.endSmog(s);
     assert.equal(G.percent(s), 0, `第 ${at} 秒結束：${G.percent(s)}%`);
   }
 });

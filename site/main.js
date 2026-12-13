@@ -410,7 +410,7 @@
   }
   const PAPER_LOCK = 1300; // 報紙 0.95 秒拍下去，再等一下才能點
   function startGame() {
-    game = G.createGame(seedFromUrl(), { scoring: SCORING });
+    game = G.createGame(seedFromUrl(), { scoring: SCORING, plan: true }); // plan：開局先算好這一局有幾個抽菸的人
     best = readBest();
     resetFx();
     bust.snap = null;
@@ -1260,7 +1260,8 @@
     rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') rect(x + i, y + j, 1, 1, col[ch]); }));
   }
   function drawSmog(g) {
-    const k = g.smog / 100;
+    // 畫面變灰：看跑掉幾個人（一開始乾淨，漏掉越多越灰）
+    const k = (g.missedN || 0) / G.smokerTotal(g);
     if (k > 0) {
       ctx.fillStyle = `rgba(120, 104, 72, ${(k * 0.45).toFixed(3)})`;
       ctx.fillRect(0, 0, W, H);
@@ -1272,11 +1273,13 @@
     drawSun(bx - 13, by - 3); // 12-09 試玩：左右的圖要一樣大：太陽、菸蒂都是 11 格高
     drawButt(bx + bw + 3, by - 4); // 12-09 試玩：菸蒂看起來比較低（by－3）、又太高（by－5）→ by－4
     rect(bx - 1, by - 1, bw + 2, 6, '#202030');
-    rect(bx, by, bw, 4, '#5a8a5a'); // 空的部分：乾淨的綠
-    const fill = Math.round(bw * k);
-    const col = k < 0.34 ? '#c8b070' : k < 0.67 ? '#a07840' : '#704830';
-    if (fill > 0) rect(bx, by, fill, 4, col);
-    if (fill > 0) rect(bx, by, fill, 1, 'rgba(255, 255, 255, 0.25)');
+    // 12-13 使用者：一開始全是煙（右邊的菸蒂那一側），每噴到一個，左邊乾淨的綠色長 1／這一局的人數
+    const smog = g.smog / 100;
+    const clean = Math.round(bw * (1 - smog));
+    const col = smog > 0.66 ? '#704830' : smog > 0.33 ? '#a07840' : '#c8b070';
+    if (clean < bw) rect(bx + clean, by, bw - clean, 4, col);
+    if (clean > 0) rect(bx, by, clean, 4, '#5a8a5a');
+    rect(bx, by, bw, 1, 'rgba(255, 255, 255, 0.25)');
   }
   // 誤傷路人：血量下面一排 6 個小人，噴錯一個就變紅（E2）；剩 2 個以內一直閃（12-08：不另外跳文字提示）
   const OOPS_ICON = ['01110', '01110', '00100', '11111', '00100', '01010', '01010'];
@@ -1749,7 +1752,7 @@
     set('[data-sub]', t.sub);
     set('[data-caption]', t.cap);
     set('[data-score]', fmt(result(g)));
-    set('[data-hits]', `${g.stats.hit}／${g.stats.seen}`);
+    set('[data-hits]', `${g.stats.hit}／${g.scoring === 'smog' ? G.smokerTotal(g) : g.stats.seen}`); // 12-13：噴到／這一局的人數（和空氣品質一致）
     set('[data-oops]', g.stats.oops);
     set('[data-combo]', g.stats.maxCombo || 0);
     const page = pageFor(result(g));

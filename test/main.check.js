@@ -237,13 +237,15 @@ test('S2 自己破紀錄會存起來', async () => {
   const storage = new Map();
   const t = await started(storage);
   const g = t.api.game;
-  g.time = G.C.clearAt / 2;
+  assert.ok(g.total > 20, '開局算好這一局的人數');
+  g.total = 10;
+  g.stats.hit = 5;
   g.hp = 1;
   g.inv = 0;
   g.obstacles.push({ ...G.makeObstacle('tree', () => 0.5), x: g.drone.x + 7, age: 0 });
   g.drone.y = 80;
   for (let i = 0; i < 200; i++) t.frame(17);
-  assert.equal(storage.get(BEST), '50', '撐一半：剩下一半時間算成汙染');
+  assert.equal(storage.get(BEST), '50', '噴到 5／10');
   assert.equal(t.isNew.hidden, false, '顯示新紀錄');
 });
 
@@ -482,6 +484,7 @@ test('E5 撞樹墜毀：報紙標題照撞到的東西，寫出分數、成功�
   const g = await endGame(t, (g) => {
     g.time = G.C.clearAt / 2;
     g.missedN = 2;
+    g.total = 10;
     g.stats = { seen: 5, hit: 3, oops: 1 };
     g.hp = 1;
     g.obstacles.push({ ...G.makeObstacle('tree', () => 0.5), x: g.drone.x + 7, age: 0 });
@@ -489,10 +492,10 @@ test('E5 撞樹墜毀：報紙標題照撞到的東西，寫出分數、成功�
   });
   assert.deepEqual(g.ending, { kind: 'crash', cause: 'tree' });
   assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), '行道樹結出怪果實');
-  assert.equal((t.others['[data-hits]'] || {}).textContent, '3／5');
+  assert.equal((t.others['[data-hits]'] || {}).textContent, '3／10', '噴到／這一局的人數');
   assert.equal(t.others['[data-oops]'].textContent, 1);
   assert.equal(t.isNew.hidden, false, '新高分');
-  assert.equal(t.score.textContent, '30%', '前一半跑掉 2／5：汙染 100×½×⅖ ＝ 20，＋ 沒巡邏的一半 50 ＝ 70，空氣品質 30%');
+  assert.equal(t.score.textContent, '30%', '噴到 3／10（12-13）');
   assert.equal((t.others['[data-grade]'] || {}).textContent, 'ㄈ', '15～39 是 ㄈ');
 });
 
@@ -502,6 +505,7 @@ test('E5 通關：報紙寫通關標題；全部噴到是空氣品質 100%、ㄅ
   await endGame(t, (g) => {
     g.time = G.C.clearAt - 0.1;
     g.hp = 3;
+    g.stats.hit = g.total; // 全部噴到
   });
   assert.equal(storage.get(BEST), '100');
   assert.equal(t.others['[data-headline]'].textContent.replace(/\n/g, ''), HEAD['ㄅ']);

@@ -44,10 +44,8 @@
     hitScore: 100, // T2
     comboWindow: 3, // A1：上一個噴中後幾秒內再噴中，連擊才接得上
     comboMax: 5, // A1：倍率最高 ×5
-    // 汙染條計分（'smog'，12-08 選定）：汙染 ＝ 跑掉的比例（沒噴到、走出畫面 ÷ 已經噴到或跑掉的）× 巡邏了多久（到通關是 100%）
-    // 12-09 試玩：原本每跑掉一個固定 +1.9，人數不一定 → 一個都沒噴也有 40%。改成比例：一個都沒噴就是 0%，全部噴到是 100%
-    // 墜毀或被抓：沒人巡邏的剩下時間，汙染照比例往 100 漲（fill 秒內漲完）
-    smog: { fill: 1.2 },
+    // 汙染條計分（'smog'，12-08 選定）。12-13 使用者：一開始就算好這局有幾個抽菸的人（N），一開始全是煙，
+    // 每噴到一個，左邊乾淨的部分長 1／N；空氣品質 ＝ 噴到 ÷ N。墜毀、被抓時沒噴到的就算沒噴到
     weaveAmp: 8, // S 型走的人在三排之間來回
     // 鳥：麻雀小、快、三隻一群；珠頸斑鳩大、慢、會叫「咕、固、菇」（對話框）
     sparrow: { w: 8, h: 6, extra: 55, wave: 3, waveSpeed: 6 },
@@ -147,40 +145,41 @@
   // 'smog'：空氣品質 ＝ 100 － 汙染
   // 'fixed'：每局出現同一批人，噴熄 ÷ 這一關全部的抽菸的人（12-08：噴錯人不扣，6 個就被抓）
   function percent(s) {
-    if (s.scoring === 'smog') return Math.max(0, Math.min(100, Math.floor(100 - (s.smogEnd !== undefined ? s.smogEnd : s.smog)))); // 墜毀後直接算漲完的數字（最高分在墜毀那一刻就存）
+    if (s.scoring === 'smog') return Math.max(0, Math.min(100, Math.floor(100 - s.smog + 1e-9))); // 空氣品質 ＝ 噴到 ÷ 這一局的人數（1e-9：小數誤差）
     if (s.scoring !== 'fixed') return null;
     return Math.max(0, Math.min(100, Math.floor((s.stats.hit / Math.max(1, s.total, s.stats.seen)) * 100)));
   }
   // 汙染條：每一步更新
+  // 這一局抽菸的人總數 N（還沒算好的話，用目前走進畫面的人數）
+  function smokerTotal(s) {
+    return Math.max(1, s.total, s.shownN || 0);
+  }
+  // 12-13：開局先算這一局會有幾個抽菸的人走進畫面：同一個 seed、不操作，跑到通關。
+  // 出現什麼人只看 s.random 和捲動，和玩家怎麼玩無關（測試有比對），所以這就是這一局的人數
+  function planTotal(seed) {
+    const t = createGame(seed, { scoring: 'smog' });
+    t.hp = Infinity;
+    const none = { up: false, down: false, left: false, right: false, fire: false, aimX: 0, aimY: 0 };
+    while (t.mode === 'play') step(t, none);
+    return t.shownN;
+  }
   function stepSmog(s) {
     if (s.scoring !== 'smog') return;
     if (s.mode === 'play') {
-      // 只有沒噴到、離開畫面的人才算跑掉。全部噴到就是 100%，噴得早晚不影響
+      // 跑掉的人（沒噴到、離開畫面）只用來讓畫面變灰，不影響分數
       for (const p of s.smokers) {
         const out = p.x >= W || p.x + (p.w || C.smokerW) <= 0;
-        if (!out) p.shown = true; // 進過畫面
-        else if (p.shown && !p.missed && p.state === 'smoking') {
+        if (!out && !p.shown) {
+          p.shown = true; // 進過畫面
+          s.shownN += 1;
+        } else if (out && p.shown && !p.missed && p.state === 'smoking') {
           p.missed = true; // 跑掉了
           s.missedN += 1;
           s.events.push('missed');
         }
       }
-      const done = s.stats.hit + s.missedN;
-      s.smog = done ? 100 * Math.min(1, s.time / C.clearAt) * (s.missedN / done) : 0;
-    } else if (s.smogEnd !== undefined) {
-      // 墜毀、被抓之後：汙染慢慢漲到最後的數字，讓玩家看到「沒人巡邏，煙繼續飄」
-      const speed = Math.max(1, s.smogEnd - s.smogFrom) / C.smog.fill;
-      s.smog = Math.min(s.smogEnd, s.smog + speed * DT);
-      if (s.mode === 'over') s.smog = s.smogEnd;
+      s.smog = Math.max(0, 100 * (1 - s.stats.hit / smokerTotal(s)));
     }
-    s.smog = Math.max(0, Math.min(100, s.smog));
-  }
-  function endSmog(s) {
-    // 剩下沒巡邏的時間全部算汙染：汙染 ＝ 巡邏時跑掉的 ＋ 100 × 剩下的時間比例（一個都沒噴就剛好 100）
-    if (s.scoring !== 'smog') return;
-    const left = Math.max(0, C.clearAt - s.time) / C.clearAt;
-    s.smogFrom = s.smog;
-    s.smogEnd = Math.min(100, s.smog + 100 * left);
   }
   // 留友看（12-08）：同一組還站在原地、沒被噴到的路人，有機會喊一聲，頭上冒出讚或愛心
   function cheer(s, p) {
@@ -200,12 +199,13 @@
 
   // opts.scoring：計分方式（測試用，之後選定一種）'flat' 每個 100｜'combo' 連擊倍率｜'pct' 淨化率×完成度｜'fixed' 固定關卡百分比
   function createGame(seed = Date.now(), opts = {}) {
-    return {
+    const s = {
       random: makeRandom(seed), // 出現什麼人、什麼障礙物（只用在出現的時候，所以同一個 seed 每局出現的東西一樣）
       actRandom: makeRandom((seed ^ 0x5bd1e995) >>> 0), // 人的小動作（看手機、吐煙圈、狗停下來聞），和出現的東西分開
       scoring: opts.scoring || 'flat',
-      total: opts.total || 0, // 'fixed'：這一關總共會出現幾個抽菸的人
-      smog: 0, // 'smog'：空氣汙染 0～100
+      total: opts.total || 0, // 'fixed'、'smog'：這一局總共會出現幾個抽菸的人（smog 用 opts.plan 先算好）
+      smog: 100, // 'smog'：空氣汙染 0～100，一開始全是煙
+      shownN: 0, // 'smog'：已經走進畫面的抽菸的人
       missedN: 0, // 'smog'：沒噴到、跑出畫面的抽菸的人
       mode: 'play', // play → falling → over
       time: 0,
@@ -234,6 +234,8 @@
       lastHit: null, // 最後一次撞到什麼（墜毀結局用）
       events: [], // 給畫面用（例如 'hit'、'hurt'、'crash'），畫面讀完自己清掉
     };
+    if (opts.plan && s.scoring === 'smog') s.total = planTotal(seed); // 12-13：開局先算好這一局有幾個抽菸的人
+    return s;
   }
 
   function droneBox(d) {
@@ -764,7 +766,6 @@
         if (s.stats.oops >= C.bustLimit) {
           s.mode = 'busted'; // E2：噴錯太多路人，警察來了
           s.ending = { kind: 'busted' };
-          endSmog(s);
           s.events.push('busted');
         }
       } else {
@@ -1038,7 +1039,6 @@
         breakCombo(s); // A1：撞到東西，連擊歸零
         if (s.hp <= 0) {
           s.mode = 'falling';
-          endSmog(s);
           s.ending = { kind: 'crash', cause }; // E3：照撞到的東西決定墜毀結局
           d.vy = -C.crashKick; // H2：最後一撞把無人機彈起來，再翻滾掉下去（12-08 試玩：要有被撞到的感覺）
           s.waters = [];
@@ -1073,7 +1073,7 @@
 
   const api = {
     W, H, GROUND_Y, LANES, WALK_TOP, SKY_BOTTOM, DT, C, BIRD_TYPES, phaseAt, phaseMix, OBSTACLE_TYPES, COO_TEXT, SIGN_TEXTS, SIGN_W,
-    createGame, step, launch, dropX, comboMul, percent, endSmog, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
+    createGame, step, launch, dropX, comboMul, percent, smokerTotal, planTotal, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GameCore = api;
