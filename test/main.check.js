@@ -36,6 +36,7 @@ function boot(storage = new Map(), fresh = false, search = '?seed=5') {
   if (!fresh && !storage.has('smoke-patrol-tutorial')) storage.set('smoke-patrol-tutorial', '1');
   if (!fresh && !storage.has('smoke-patrol-played')) storage.set('smoke-patrol-played', '1');
   if (!fresh && !storage.has('smoke-patrol-cleared')) storage.set('smoke-patrol-cleared', '1'); // 預設三種武器都解鎖了
+  if (!fresh && !storage.has('smoke-patrol-best-reset-1214')) storage.set('smoke-patrol-best-reset-1214', '1'); // 舊最高分已清過
   let now = 1000;
   let rafCb = null;
   const noop = () => {};
@@ -758,8 +759,19 @@ test('12-10 之前存過香蕉皮最高分的人，香蕉皮直接解鎖', async
   assert.ok(!t.btn('banana').classList.contains('locked'));
 });
 
+test('12-14 舊公式的最高分清掉一次：解鎖留著，之後的新最高分不會再被清', () => {
+  const storage = new Map([['smoke-patrol-tutorial', '1'], ['smoke-patrol-best-smog', '74'], ['smoke-patrol-best-chili', '30'], ['smoke-patrol-best-banana', '20'], ['smoke-patrol-weapon', 'water']]);
+  const t = boot(storage, true);
+  assert.equal(t.bests[0].textContent, '0%', '水槍舊最高分清掉');
+  for (const k of ['smoke-patrol-best-smog', 'smoke-patrol-best-chili', 'smoke-patrol-best-banana']) assert.equal(storage.has(k), false, k);
+  assert.ok(!t.btn('chili').classList.contains('locked') && !t.btn('banana').classList.contains('locked'), '用舊分數判斷的解鎖還在');
+  storage.set('smoke-patrol-best-smog', '40'); // 新公式玩出來的分數
+  const again = boot(storage, true);
+  assert.equal(again.bests[0].textContent, '40%', '下次打開不會再清');
+});
+
 test('12-10 網址加 ?reset：武器回到沒解鎖，最高分留著，網址拿掉 ?reset', () => {
-  const storage = new Map([['smoke-patrol-tutorial', '1'], ['smoke-patrol-played', '1'], ['smoke-patrol-cleared', '1'], ['smoke-patrol-weapon', 'banana'], ['smoke-patrol-best-smog', '74'], ['smoke-patrol-best-banana', '20']]);
+  const storage = new Map([['smoke-patrol-tutorial', '1'], ['smoke-patrol-played', '1'], ['smoke-patrol-cleared', '1'], ['smoke-patrol-weapon', 'banana'], ['smoke-patrol-best-smog', '74'], ['smoke-patrol-best-banana', '20'], ['smoke-patrol-best-reset-1214', '1']]);
   const t = boot(storage, true, '?reset');
   assert.equal(G.C.weapon, 'water');
   assert.ok(t.btn('chili').classList.contains('locked'), '辣椒醬鎖起來');

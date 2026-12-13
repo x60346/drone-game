@@ -37,6 +37,7 @@
   }
   const unlocked = (name) => name === 'water' || (name === 'chili' && stored(PLAYED_KEY)) || (name === 'banana' && stored(CLEARED_KEY));
   const MIGRATED_KEY = 'smoke-patrol-unlock-checked';
+  const SCORE_RESET_KEY = 'smoke-patrol-best-reset-1214';
   try {
     // 12-10：網址加 ?reset → 武器回到沒解鎖（最高分、看過的教學都留著），可以再看一次解鎖動畫
     if (new URLSearchParams(location.search).has('reset')) {
@@ -50,6 +51,11 @@
       if (localStorage.getItem('smoke-patrol-best-smog') !== null || localStorage.getItem('smoke-patrol-best-chili') !== null) store(PLAYED_KEY);
       if (localStorage.getItem('smoke-patrol-best-banana') !== null) store(CLEARED_KEY);
       localStorage.setItem(MIGRATED_KEY, '1');
+    }
+    // 12-14：汙染條改成「噴到幾個／總人數」，舊公式的最高分清掉一次（上面先用舊分數判斷解鎖，再清）
+    if (localStorage.getItem(SCORE_RESET_KEY) === null) {
+      for (const k of ['smoke-patrol-best-smog', 'smoke-patrol-best-chili', 'smoke-patrol-best-banana']) localStorage.removeItem(k);
+      localStorage.setItem(SCORE_RESET_KEY, '1');
     }
   } catch {
     /* 讀不到就照新玩家 */
