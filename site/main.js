@@ -733,8 +733,6 @@
       ctx.globalAlpha = 1;
       if (wet && p.peel) drawPeelHead(p.walk > 0 ? p.x + 6 : p.x, p.y + 1, p.wetT);
       else if (wet && CHILI) drawSauced(p.walk > 0 ? p.x + 7 : p.x + 1, p.y + 1, p.wetT);
-      else if (wet) drawRainCloud(p.walk > 0 ? p.x + 6 : p.x, p.y + 1, p.wetT);
-      if (wet && !CHILI) drawOopsMark(p.walk > 0 ? p.x + 9 : p.x + 3, p.y - 15, p.wetT);
       if (!wet) for (let i = 1; i <= 3; i++) rect(p.x - i * 4, p.y + 9 + (i % 2), 2, 1, 'rgba(255,255,255,0.6)'); // 速度線
       return;
     }
@@ -772,8 +770,8 @@
     if (wet && p.peel) drawPeelHead(p.x, p.y + 1, p.wetT);
     else if (wet && CHILI) drawSauced(p.x, p.y + 1, p.wetT);
     else if (wet) {
-      // 頭上一朵小烏雲一直下雨，身上滴水，腳下的水漥慢慢變大
-      drawRainCloud(p.x, p.y + 1, p.wetT);
+      // 臉上有水，身上滴水，腳下的水漥慢慢變大
+      drawWetFace(p.x, p.y, p.wetT);
       for (let i = 0; i < 3; i++) {
         const ph = (p.wetT * 1.6 + i / 3) % 1;
         rect(p.x + 1 + i * 3, p.y + 2 + ph * (h - 3), 1, 2, PAL.water);
@@ -781,51 +779,24 @@
       const pw = Math.min(14, 4 + Math.floor(p.wetT * 6));
       rect(p.x + 4 - pw / 2, p.y + h - 1, pw, 1, PAL.water);
     }
-    if (wet && !CHILI) drawOopsMark(p.x + 3, p.y - 15, p.wetT);
   }
 
-  // 12-14 試玩：噴錯路人不明顯 → 頭上跳出紅色小人（跟左上角誤傷的小人一樣），一跳一閃 1.2 秒
-  function drawOopsMark(cx, cy, t) {
-    if (t > 1.2) return;
-    const rise = Math.round(Math.min(1, t * 6) * 4);
-    const y = cy - rise;
-    if (t > 0.8 && Math.floor(t * 10) % 2) return; // 最後一下閃著消失
-    const DISC = ['..wwwww..', '.wwwwwww.', 'wwwwwwwww', 'wwwwwwwww', 'wwwwwwwww', 'wwwwwwwww', 'wwwwwwwww', '.wwwwwww.', '..wwwww..'];
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pix(ctx, DISC, {}, cx - 4 + dx, y - 4 + dy, '#c02020');
-    pix(ctx, DISC, {}, cx - 4, y - 4, '#ffffff');
-    OOPS_ICON.forEach((row, j) => {
-      for (let k = 0; k < 5; k++) if (row[k] === '1') rect(cx - 2 + k, y - 3 + j, 1, 1, '#e02828');
-    });
-  }
-
-  // 12-14 試玩：噴到路人的水槍版，頭上一朵小烏雲下雨（遠遠就看得出這個人被淋濕了）
-  const CLOUD = ['...GG......', '..GGGG.GG..', '.GGGGGGGGG.', 'GGGGGGGGGGG', 'ggggggggggg', '.ggggggggg.'];
-  function drawRainCloud(hx, hy, t) {
-    const bob = Math.floor((t || 0) * 3) % 2;
-    const cx = hx - 2;
-    const cy = hy - 12 - bob;
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pix(ctx, CLOUD, {}, cx + dx, cy + dy, '#202838'); // 深色外框，招牌前面也看得清楚
-    pix(ctx, CLOUD, { g: '#58647c', G: '#8c98b0' }, cx, cy);
-    for (let i = 0; i < 4; i++) {
-      const ph = ((t || 0) * 3 + i * 0.37) % 1;
-      rect(cx + 1 + i * 3, cy + 7 + Math.round(ph * 5), 1, 2, PAL.water);
+  // 12-15 試玩：被水淋濕的路人，臉上也有水：頭髮反光、兩頰水珠往下流，下巴滴下來
+  function drawWetFace(x, y, t) {
+    const k = t || 0;
+    rect(x + 2, y + 1, 3, 1, '#d8f4ff'); // 頭髮濕了反光
+    for (const [dx, off] of [[1, 0], [5, 0.5]]) {
+      const ph = (k * 1.4 + off) % 1;
+      rect(x + dx, y + 3 + Math.round(ph * 3), 1, 2, PAL.water); // 臉頰上的水珠往下流
     }
+    const ph = (k * 1.4 + 0.25) % 1;
+    rect(x + 3, y + 6 + Math.round(ph * 3), 1, 1, PAL.water); // 下巴滴下來
   }
 
   // 12-10 香蕉皮掉在路人頭上：皮蓋在頭頂，頭上冒一個問號（一跳一跳）
   const QMARK = ['.www.', 'w...w', '...w.', '..w..', '.....', '..w..'];
   function drawPeelHead(hx, hy, t) {
     pix(ctx, PEEL, PEEL_COL, hx, hy - 4);
-    // 12-14 試玩：不明顯 → 頭的兩邊加三顆金星一直繞圈（被打得頭昏）
-    for (let i = 0; i < 3; i++) {
-      const a = (t || 0) * 5 + (i * Math.PI * 2) / 3;
-      const sx = Math.round(hx + 3 + Math.cos(a) * 7);
-      const sy = Math.round(hy - 1 + Math.sin(a) * 2);
-      const c = Math.sin(a) > 0 ? '#ffe060' : '#c8a020'; // 繞到後面暗一點
-      rect(sx, sy - 1, 1, 3, c);
-      rect(sx - 1, sy, 3, 1, c);
-    }
-    if ((t || 0) < 1.2) return; // 前 1.2 秒頭上是紅色小人，之後才冒問號
     const bob = Math.floor((t || 0) * 4) % 2;
     const qx = hx + 2;
     const qy = hy - 13 - bob;
