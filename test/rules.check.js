@@ -269,8 +269,11 @@ test('12-10 香蕉皮打到抽菸的人：滑倒、往右滑出畫面；打到�
   assert.equal(p.slip, true, '是滑倒');
   assert.equal(s.stats.hit, 1);
   const x0 = p.x;
+  const peel0 = p.peelX;
+  assert.ok(typeof peel0 === 'number', '12-14：踩到的香蕉皮留在原地');
   run(s, idle(), 0.5);
-  assert.ok(p.x - x0 > C.slipSpeed * 0.4, '往右滑走');
+  assert.ok(p.x - x0 > C.slipSpeed * 0.4, '往右滾走');
+  assert.ok(peel0 - p.peelX > 5, '香蕉皮跟著街道往左，不跟著人走');
   const s2 = quiet();
   const q = { kind: 'student', x: 100, y: GROUND_Y - C.smokerH, h: C.smokerH, walk: 0, state: 'ok', age: 0 };
   s2.walkers.push(q);

@@ -561,24 +561,31 @@
     });
   }
 
-  // 12-10 香蕉皮版：踩到香蕉皮，往後一倒躺平，變淡、連人帶皮往右滑出畫面；後面拖著滑過去的線
+  // 12-14 試玩改：踩到香蕉皮，整個人翻過來一圈一圈往右滾出畫面（點陣圖每次轉 90 度，保持像素清楚），
+  // 一彈一彈；香蕉皮留在踩到的地方跟著街道走；後面揚起小灰塵
   function drawSlip(p) {
     const t = p.hitT || 0;
     const h = p.h || C.smokerH;
-    const fall = Math.min(1, t * 5); // 0.2 秒倒下去
-    const feetX = p.x + 4;
     const feetY = p.y + h;
-    for (let i = 1; i <= 3; i++) rect(feetX - 6 - i * 5, feetY - 2 - (i % 2) * 3, 3, 1, 'rgba(255,255,255,0.7)'); // 滑過去的線
+    const r = h / 2; // 滾動半徑：人蜷起來差不多半個身高
+    const turns = (C.slipSpeed * t) / (Math.PI * r * 1.6); // 滾一段距離轉一圈（稍微慢一點，看得清楚）
+    const quarter = Math.floor(turns * 4) % 4;
+    const cx = p.x + 4;
+    const cy = quarter % 2 ? feetY - 5 : feetY - r; // 側躺時身體貼地，站直、倒立時高起來，看起來一彈一彈
+    for (let i = 1; i <= 3; i++) {
+      const ph = (t * 4 + i / 3) % 1;
+      rect(Math.round(cx - r - 2 - i * 4 - ph * 3), feetY - 2 - Math.round(ph * 3), 2, 1, 'rgba(255,255,255,' + (0.7 - ph * 0.5).toFixed(2) + ')'); // 灰塵
+    }
     ctx.save();
     ctx.globalAlpha = 0.6;
-    ctx.translate(Math.round(feetX), Math.round(feetY - 1));
-    ctx.rotate(-fall * Math.PI / 2); // 往後倒（頭往左）
-    if (p.look === 4) S.drawSprite(ctx, S.biker(true), -6, -h, { flip: true });
-    else S.drawSprite(ctx, S.person(LOOKS[p.look], 'walkA', true), -5, -C.smokerH, { flip: true });
+    ctx.translate(Math.round(cx), Math.round(cy));
+    ctx.rotate((quarter * Math.PI) / 2); // 往右滾：順時針
+    if (p.look === 4) S.drawSprite(ctx, S.biker(true), -6, -h / 2, { flip: true });
+    else S.drawSprite(ctx, S.person(LOOKS[p.look], 'walkA', true), -5, -C.smokerH / 2, { flip: true });
     ctx.restore();
     ctx.globalAlpha = 1;
-    pix(ctx, PEEL_FLAT, PEEL_COL, feetX - 1, feetY - 2); // 腳底下的香蕉皮
-    if (t < 0.6) for (const [dx, dy] of [[-3, -6], [4, -8], [9, -5]]) rect(feetX + dx, feetY - h / 2 + dy, 1, 1, '#ffe060'); // 眼冒金星
+    if (p.peelX !== undefined) pix(ctx, PEEL_FLAT, PEEL_COL, Math.round(p.peelX) - 3, feetY - 2); // 踩到的香蕉皮留在原地
+    if (t < 0.8) for (const [dx, dy] of [[-4, -4], [3, -7], [8, -3]]) rect(Math.round(cx + dx), Math.round(cy - r + dy), 1, 1, '#ffe060'); // 眼冒金星
   }
 
   // 辣椒醬版：被噴到的抽菸的人辣到亂跑：忽前忽後（方向跟著換）、一跳一跳、臉紅、頭上冒火
@@ -726,6 +733,8 @@
       ctx.globalAlpha = 1;
       if (wet && p.peel) drawPeelHead(p.walk > 0 ? p.x + 6 : p.x, p.y + 1, p.wetT);
       else if (wet && CHILI) drawSauced(p.walk > 0 ? p.x + 7 : p.x + 1, p.y + 1, p.wetT);
+      else if (wet) drawRainCloud(p.walk > 0 ? p.x + 6 : p.x, p.y + 1, p.wetT);
+      if (wet && !CHILI) drawOopsMark(p.walk > 0 ? p.x + 9 : p.x + 3, p.y - 15, p.wetT);
       if (!wet) for (let i = 1; i <= 3; i++) rect(p.x - i * 4, p.y + 9 + (i % 2), 2, 1, 'rgba(255,255,255,0.6)'); // 速度線
       return;
     }
@@ -763,13 +772,43 @@
     if (wet && p.peel) drawPeelHead(p.x, p.y + 1, p.wetT);
     else if (wet && CHILI) drawSauced(p.x, p.y + 1, p.wetT);
     else if (wet) {
-      // 頭上一直滴水，腳下的水漥慢慢變大
+      // 頭上一朵小烏雲一直下雨，身上滴水，腳下的水漥慢慢變大
+      drawRainCloud(p.x, p.y + 1, p.wetT);
       for (let i = 0; i < 3; i++) {
         const ph = (p.wetT * 1.6 + i / 3) % 1;
         rect(p.x + 1 + i * 3, p.y + 2 + ph * (h - 3), 1, 2, PAL.water);
       }
-      const pw = Math.min(12, 3 + Math.floor(p.wetT * 6));
+      const pw = Math.min(14, 4 + Math.floor(p.wetT * 6));
       rect(p.x + 4 - pw / 2, p.y + h - 1, pw, 1, PAL.water);
+    }
+    if (wet && !CHILI) drawOopsMark(p.x + 3, p.y - 15, p.wetT);
+  }
+
+  // 12-14 試玩：噴錯路人不明顯 → 頭上跳出紅色小人（跟左上角誤傷的小人一樣），一跳一閃 1.2 秒
+  function drawOopsMark(cx, cy, t) {
+    if (t > 1.2) return;
+    const rise = Math.round(Math.min(1, t * 6) * 4);
+    const y = cy - rise;
+    if (t > 0.8 && Math.floor(t * 10) % 2) return; // 最後一下閃著消失
+    const DISC = ['..wwwww..', '.wwwwwww.', 'wwwwwwwww', 'wwwwwwwww', 'wwwwwwwww', 'wwwwwwwww', 'wwwwwwwww', '.wwwwwww.', '..wwwww..'];
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pix(ctx, DISC, {}, cx - 4 + dx, y - 4 + dy, '#c02020');
+    pix(ctx, DISC, {}, cx - 4, y - 4, '#ffffff');
+    OOPS_ICON.forEach((row, j) => {
+      for (let k = 0; k < 5; k++) if (row[k] === '1') rect(cx - 2 + k, y - 3 + j, 1, 1, '#e02828');
+    });
+  }
+
+  // 12-14 試玩：噴到路人的水槍版，頭上一朵小烏雲下雨（遠遠就看得出這個人被淋濕了）
+  const CLOUD = ['...GG......', '..GGGG.GG..', '.GGGGGGGGG.', 'GGGGGGGGGGG', 'ggggggggggg', '.ggggggggg.'];
+  function drawRainCloud(hx, hy, t) {
+    const bob = Math.floor((t || 0) * 3) % 2;
+    const cx = hx - 2;
+    const cy = hy - 12 - bob;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pix(ctx, CLOUD, {}, cx + dx, cy + dy, '#202838'); // 深色外框，招牌前面也看得清楚
+    pix(ctx, CLOUD, { g: '#58647c', G: '#8c98b0' }, cx, cy);
+    for (let i = 0; i < 4; i++) {
+      const ph = ((t || 0) * 3 + i * 0.37) % 1;
+      rect(cx + 1 + i * 3, cy + 7 + Math.round(ph * 5), 1, 2, PAL.water);
     }
   }
 
@@ -777,6 +816,16 @@
   const QMARK = ['.www.', 'w...w', '...w.', '..w..', '.....', '..w..'];
   function drawPeelHead(hx, hy, t) {
     pix(ctx, PEEL, PEEL_COL, hx, hy - 4);
+    // 12-14 試玩：不明顯 → 頭的兩邊加三顆金星一直繞圈（被打得頭昏）
+    for (let i = 0; i < 3; i++) {
+      const a = (t || 0) * 5 + (i * Math.PI * 2) / 3;
+      const sx = Math.round(hx + 3 + Math.cos(a) * 7);
+      const sy = Math.round(hy - 1 + Math.sin(a) * 2);
+      const c = Math.sin(a) > 0 ? '#ffe060' : '#c8a020'; // 繞到後面暗一點
+      rect(sx, sy - 1, 1, 3, c);
+      rect(sx - 1, sy, 3, 1, c);
+    }
+    if ((t || 0) < 1.2) return; // 前 1.2 秒頭上是紅色小人，之後才冒問號
     const bob = Math.floor((t || 0) * 4) % 2;
     const qx = hx + 2;
     const qy = hy - 13 - bob;
@@ -2330,5 +2379,5 @@
   S.loadFont().then(() => requestAnimationFrame(frame));
 
   // 自動測試用：讀取目前狀態。
-  window.__drone = { get bust() { return bust; }, get mode() { return mode; }, get game() { return game; }, get best() { return best; }, paper: (ending) => showPaper({ ...game, ending }) };
+  window.__drone = { get bust() { return bust; }, get mode() { return mode; }, get game() { return game; }, get best() { return best; }, paper: (ending) => showPaper({ ...game, ending }), draw: (g) => renderGame(g || game) }; // draw：測試時畫一張停住的畫面
 })();

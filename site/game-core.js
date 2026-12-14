@@ -33,7 +33,7 @@
     bananaInterval: 0.3, // 香蕉皮一次丟一片，不能像水一樣連射
     bananaDrop: 30, // 剛放開時往下掉的速度（像素／秒）
     bananaGravity: 560, // 越掉越快（12-11：320→560，掉得快一點，走路的人在正上方丟也打得到）
-    slipSpeed: 95, // 踩到香蕉皮的人滑出畫面的速度
+    slipSpeed: 95, // 踩到香蕉皮的人滾出畫面的速度
     hp: 3, // H1
     invincible: 1.5, // O2
     smokerW: 8,
@@ -772,7 +772,10 @@
         const p = best.target;
         p.state = 'fleeing';
         p.runSeed = (p.x * 0.37) % 6.28; // 辣椒醬版：每個人亂跑的節奏不一樣
-        if (C.weapon === 'banana') p.slip = true; // 香蕉皮版：踩到滑倒，滑出畫面
+        if (C.weapon === 'banana') {
+          p.slip = true; // 香蕉皮版：踩到滑倒，滾出畫面
+          p.peelX = p.x + 4; // 12-14：香蕉皮留在踩到的地方
+        }
         p.hitT = 0;
         // A1：連擊倍率：連續噴中第 n 個是 ×n（最多 ×5）
         s.combo.count += 1;
@@ -847,6 +850,7 @@
         const t = p.hitT || 0;
         p.x += (p.slip ? C.slipSpeed : C.weapon === 'chili' ? C.fleeSpeed * (1 + 1.15 * Math.sin(t * 7 + (p.runSeed || 0))) : C.fleeSpeed) * DT;
         if (p.hitT !== undefined) p.hitT += DT;
+        if (p.peelX !== undefined) p.peelX -= move; // 香蕉皮跟著街道走
         continue;
       }
       let pace = p.move === 'stand' || p.move === 'ride' ? 1 : signalPace(p, lights, green); // 飆車族不停紅燈
