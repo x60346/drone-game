@@ -681,7 +681,7 @@ test('12-16 圖鑑：遇到過才寫名字；抽菸的人噴中、障礙物撞�
   t.api.dexTab('thing');
   cards = dexCards(t);
   assert.equal(cards[0][2], '撞到後才知道', '紅綠燈看過沒撞過');
-  assert.match(cards[1][2], /園藝處/, '行道樹撞過');
+  assert.equal(cards[1][2], '樹葉軟軟的，樹枝可是很硬', '行道樹撞過');
   t.api.dexTab('weapon');
   cards = dexCards(t);
   assert.equal(cards[0][0], '水槍');
