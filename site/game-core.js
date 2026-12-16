@@ -228,6 +228,8 @@
       nextBirdIn: 3, // 鳥用時間決定
       overTimer: 0,
       stats: { seen: 0, hit: 0, oops: 0, maxCombo: 0 }, // E4：出現過幾個抽菸的人、噴中幾個、噴錯幾個；A3：最高連擊
+      dexSeen: {}, // 12-16 圖鑑：這一局出現在畫面上過的（人、鳥、障礙物），名字見 dexId
+      dexHit: {}, // 12-16 圖鑑：這一局噴中的抽菸的人、撞到的鳥和障礙物
       combo: { count: 0, timer: 0 }, // A1：連擊數、還剩幾秒接得上
       ending: null, // E3：怎麼結束的 { kind: 'clear' | 'busted' | 'crash', cause }
       bonus: 0, // 通關時剩下的血換成的分數
@@ -785,6 +787,7 @@
         s.score += pts;
         if (s.scoring !== 'smog') s.popups.push({ x: p.x, y: p.y - 6, t: 0.8, text: '+' + pts });
         s.stats.hit += 1;
+        s.dexHit[dexId(p)] = 1; // 圖鑑：噴中過
         s.events.push('hit');
         cheer(s, p);
       }
@@ -924,6 +927,20 @@
   }
 
   // 無人機撞到什麼？回傳種類（樹頂的黑冠麻鷺算 'heron'），沒撞到回傳 null
+  // 12-16 圖鑑：每一種人、鳥、障礙物的名字（抽菸的人照樣子分；樹頂有黑冠麻鷺的樹，另外記 heron）
+  const SMOKER_DEX = ['office', 'worker', 'uncle', 'youth', 'biker'];
+  const dexId = (p) => (p.kind === 'smoker' ? SMOKER_DEX[p.look] : p.kind || p.type);
+  function noteDex(s) {
+    const onScreen = (x, w) => x < W && x + w > 0;
+    for (const p of s.smokers) if (onScreen(p.x, p.w || C.smokerW)) s.dexSeen[dexId(p)] = 1;
+    for (const p of s.walkers) if (onScreen(p.x, p.w || C.smokerW)) s.dexSeen[dexId(p)] = 1;
+    for (const o of s.obstacles) {
+      if (!onScreen(o.x - 12, 50)) continue; // 用位置大概算（吊車的鋼梁會往左伸一點）
+      s.dexSeen[o.type] = 1;
+      if (o.type === 'tree' && o.heron) s.dexSeen.heron = 1;
+    }
+  }
+
   function hitCause(s, box) {
     for (const o of s.obstacles) {
       const rects = obstacleRects(o);
@@ -1026,6 +1043,7 @@
       !(o.type === 'ring' && o.y < C.ring.top));
 
     updatePeople(s, scroll, move);
+    if (s.mode === 'play') noteDex(s);
     stepSmog(s);
 
     for (const w of s.waters) stepWater(s, w, move);
@@ -1037,6 +1055,7 @@
       const cause = hitCause(s, box);
       if (cause) {
         s.lastHit = cause;
+        s.dexHit[cause] = 1; // 圖鑑：撞到過
         s.hp -= 1;
         s.inv = C.invincible;
         s.events.push('hurt');
@@ -1077,7 +1096,7 @@
 
   const api = {
     W, H, GROUND_Y, LANES, WALK_TOP, SKY_BOTTOM, DT, C, BIRD_TYPES, phaseAt, phaseMix, OBSTACLE_TYPES, COO_TEXT, SIGN_TEXTS, SIGN_W,
-    createGame, step, launch, dropX, comboMul, percent, smokerTotal, planTotal, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
+    createGame, step, dexId, launch, dropX, comboMul, percent, smokerTotal, planTotal, speedMul, signalGreen, heronUp, density, overlap, droneBox, smokerBox, obstacleRects, makeObstacle, advanceClock,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GameCore = api;

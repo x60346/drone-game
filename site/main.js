@@ -74,6 +74,7 @@
     over: document.getElementById('over'),
     tutorial: document.getElementById('tutorial'),
     unlock: document.getElementById('unlock'),
+    dex: document.getElementById('dex'),
   };
 
   // ---------- 最高分（S2） ----------
@@ -141,6 +142,7 @@
     if (KEYMAP[e.code] || e.code === 'Space') e.preventDefault();
     if (KEYMAP[e.code]) keys.add(e.code); // 記實體按鍵：同時按 W 和 ↑，放開其中一個還會繼續往上
     if (e.repeat) return;
+    if (e.code === 'Escape' && mode === 'dex') return setMode('title'); // 圖鑑：Esc 回封面
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (mode === 'play') setMode('paused');
       else if (mode === 'paused') setMode('play');
@@ -285,6 +287,7 @@
       fit();
     }
     if (e.target && e.target.closest && e.target.closest('button')) return; // 讓按鈕（暫停、靜音、怎麼玩）自己處理
+    if (mode === 'dex') return; // 圖鑑：手指可以上下捲
     e.preventDefault(); // 不要再送一次滑鼠事件，也不要捲動、縮放
     for (const t of e.changedTouches) {
       if (mode === 'paused') {
@@ -305,6 +308,7 @@
     }
   }, { passive: false });
   window.addEventListener('touchmove', (e) => {
+    if (mode === 'dex') return; // 圖鑑：手指可以上下捲
     e.preventDefault();
     for (const t of e.changedTouches) {
       if (t.identifier === touch.move.id) drag(touch.move, t);
@@ -390,7 +394,7 @@
     mode = m;
     for (const [k, el] of Object.entries(screens)) if (el) el.hidden = !(k === m || (k === 'over' && m === 'unlock')); // 解鎖動畫蓋在報紙上
     const mb = document.getElementById('muteBtn');
-    if (mb) mb.hidden = m === 'tutorial' || m === 'over' || m === 'unlock'; // 教學、報紙上不放，免得擋到字
+    if (mb) mb.hidden = m === 'tutorial' || m === 'over' || m === 'unlock' || m === 'dex'; // 教學、報紙、圖鑑上不放，免得擋到字
     for (const el of document.querySelectorAll('[data-best]')) el.textContent = fmt(best);
     if (m === 'over') {
       document.querySelector('[data-score]').textContent = fmt(result(game));
@@ -479,6 +483,7 @@
       if (ev === 'busted') bustStart();
       if (ev === 'crash' || ev === 'clear' || ev === 'busted') {
         pendingUnlock = markUnlocks(ev === 'clear');
+        dexNew = saveDex(game) + pendingUnlock.length; // 12-16 圖鑑：這一局新遇到幾種（新武器也算）
         // 先讀目前存的最高分：同時開兩個分頁時，才不會用舊的數字比較，把高分蓋掉（S2）
         best = Math.max(best, readBest());
         if (result(game) > best) {
@@ -1110,7 +1115,7 @@
   function draw() {
     ctx.imageSmoothingEnabled = false;
     S.setOutline(null);
-    if (mode === 'title') {
+    if (mode === 'title' || mode === 'dex') {
       // 封面（12-09）：黃昏的街景慢慢捲，無人機在右邊上下飄、往下噴水
       T = S.THEMES.dusk;
       S.setAmbient(1);
@@ -1790,6 +1795,11 @@
       const gap = page.next ? page.next.min - result(g) : 0;
       goal.textContent = page.next ? `再 ${gap}% 就能登上${page.next.name}` : '';
     }
+    const dn = $('[data-dexnew]');
+    if (dn) {
+      dn.hidden = !(dexNew > 0);
+      dn.textContent = dexNew > 0 ? `圖鑑新增 ${dexNew} 種` : '';
+    }
     const pc = document.getElementById('photo');
     if (pc && pc.getContext) {
       drawPhoto(pc.getContext('2d'), g);
@@ -2095,6 +2105,188 @@
     if (tutThenPlay) startGame();
     else setMode('title');
   }
+  // ---------- 圖鑑（12-16）：抽菸的人／路人／障礙物（含鳥）／武器四頁 ----------
+  // 出現在畫面上過：圖和名字亮起來、寫第一行；第二行：抽菸的人要噴中、障礙物要撞到才寫（路人、武器出現過就寫）
+  const DEX_KEY = 'smoke-patrol-dex';
+  let dexNew = 0; // 這一局新遇到幾種（報紙上寫）
+  let dexTab = 'smoker';
+  const DEX_TABS = [['smoker', '抽菸的人'], ['walker', '路人'], ['thing', '障礙物'], ['weapon', '武器']];
+  const LANE = G.LANES[1];
+  const smokerAt = (look) => ({ kind: 'smoker', look, x: 110, y: LANE - (look === 4 ? 14 : C.smokerH), h: look === 4 ? 14 : C.smokerH, w: look === 4 ? 16 : undefined,
+    move: look === 4 ? 'ride' : 'walk', walk: look === 4 ? -1 : 0, face: 0, state: 'smoking', age: 0.3, phone: 0, puff: 0 });
+  const walkerAt = (kind) => {
+    const h = kind === 'chess' ? C.seatH : kind === 'delivery' ? 14 : C.smokerH;
+    return { kind, x: 110, y: LANE - h, h, w: kind === 'delivery' ? 16 : undefined, walk: kind === 'delivery' ? 1 : 0, face: kind === 'chess' ? 1 : 0, state: 'ok', age: 0.3, look: 0, sniff: 0 };
+  };
+  const thingAt = (type) => {
+    if (['light', 'tree', 'crane', 'sign'].includes(type)) return Object.assign(G.makeObstacle(type, () => 0.9), { x: 110, age: 0 });
+    if (type === 'heron') return Object.assign(G.makeObstacle('tree', () => 0.1), { x: 110, age: 0 }); // 樹頂站著黑冠麻鷺
+    if (type === 'coo') return { type, x: 90, y: 60, life: 1, text: G.COO_TEXT };
+    if (type === 'nheron') return { type, x: 110, y: 60, state: 'stand', age: 0, t: 0 };
+    return { type, x: 110, y: 70, age: 0 }; // 麻雀、斑鳩、煙圈
+  };
+  // 很高的東西（燈桿、吊車鋼索、整排招牌）只裁重點那一段，不然縮小到看不見
+  const around = (rs, pad) => {
+    const x0 = Math.min(...rs.map((r) => r.x)) - pad;
+    const y0 = Math.min(...rs.map((r) => r.y)) - pad;
+    return [x0, y0, Math.max(...rs.map((r) => r.x + r.w)) + pad - x0, Math.max(...rs.map((r) => r.y + r.h)) + pad - y0];
+  };
+  const SEEN_SMOKER = '噴中後才知道';
+  const SEEN_THING = '撞到後才知道';
+  const DEX = [
+    { id: 'office', tab: 'smoker', name: '上班族', a: '邊走邊滑手機，看到訊息會停下來', b: '「我只是下樓透透氣……」', draw: () => drawSmoker(smokerAt(0)) },
+    { id: 'uncle', tab: 'smoker', name: '藍白拖阿伯', a: '站著不動，會往上吐煙圈', b: '「好啦，阿伯不抽了啦」', draw: () => drawSmoker(smokerAt(2)) },
+    { id: 'youth', tab: 'smoker', name: '騎樓下的年輕人', a: '晚上才出現，走路歪來歪去', b: '「我去吸菸區抽就是了」', draw: () => drawSmoker(smokerAt(3)) },
+    { id: 'biker', tab: 'smoker', name: '8+9 飆車族', a: '晚上騎改裝機車，從前面衝過來', b: '連人帶車一起逃走', draw: () => drawSmoker(smokerAt(4)) },
+    { id: 'student', tab: 'walker', name: '放學的小學生', a: '聞到菸味會摀住鼻子，加快腳步', b: '一隊一起走，很容易噴錯', draw: () => drawWalker(walkerAt('student'), { smokers: [] }) },
+    { id: 'dog', tab: 'walker', name: '遛狗的人', a: '狗狗走在前面，常常停下來聞', b: '噴錯了，狗狗也會不開心', draw: () => drawWalker(walkerAt('dog'), { smokers: [] }) },
+    { id: 'queue', tab: 'walker', name: '等公車的人', a: '站在站牌下，聞到菸會一直搧', b: '晚上換成在鹹酥雞攤排隊', draw: () => drawWalker(walkerAt('queue'), { smokers: [] }) },
+    { id: 'jogger', tab: 'walker', name: '夜跑的人', a: '晚上出現，跑得很快', b: '身上有反光條，黑黑的也看得到', draw: () => drawWalker(walkerAt('jogger'), { smokers: [] }) },
+    { id: 'chess', tab: 'walker', name: '下象棋的阿公', a: '坐在棋桌旁，想很久才下一步', b: '旁邊常常有人圍著看', draw: () => { drawProp({ type: 'chess', x: 119 }); drawWalker(walkerAt('chess'), { smokers: [] }); } },
+    { id: 'delivery', tab: 'walker', name: '外送員', a: '騎機車從後面追上來', b: '趕著送餐，不要噴他', draw: () => drawWalker(walkerAt('delivery'), { smokers: [] }) },
+    { id: 'light', tab: 'thing', name: '紅綠燈', a: '路口的燈箱，撞到會受傷', b: '紅綠燈：「我只是站在這裡」', draw: () => drawObstacle(thingAt('light'), 0), box: (o) => around(G.obstacleRects(o), 3) },
+    { id: 'tree', tab: 'thing', name: '行道樹', a: '樹冠很大，要從上面或下面繞過', b: '園藝處：「這不是我們種的」', draw: () => drawObstacle(thingAt('tree'), 0) },
+    { id: 'heron', tab: 'thing', name: '黑冠麻鷺', a: '站在樹頂，無人機靠近會伸長脖子', b: '把掉下來的無人機撿回巢裡', draw: () => drawObstacle(thingAt('heron'), 0), box: (o) => [o.x - 8, o.top - 20, 22, 24] },
+    { id: 'crane', tab: 'thing', name: '工地吊車', a: '鋼索會晃來晃去', b: '工地主任：「今天進度多一台」', draw: () => drawObstacle(thingAt('crane'), 0), box: (o) => around(G.obstacleRects(o).slice(0, 2), 8) },
+    { id: 'sign', tab: 'thing', name: '直立招牌', a: '一塊疊一塊，中間的縫飛不過去', b: '老闆：「這可以算廣告費嗎」', draw: () => drawObstacle(thingAt('sign'), 0), box: (o) => around(G.obstacleRects(o).slice(0, 2), 3) },
+    { id: 'sparrow', tab: 'thing', name: '麻雀', a: '一群一起飛，飛得很快', b: '目擊者：「牠們早有預謀」', draw: () => { const o = thingAt('sparrow'); drawObstacle(o, 0); drawObstacle({ ...o, x: o.x + 12, y: o.y - 4 }, 0); } },
+    { id: 'dove', tab: 'thing', name: '斑鳩', a: '慢慢飛，一邊叫「咕固菇」', b: '站上無人機發表勝選感言', draw: () => drawObstacle(thingAt('dove'), 0) },
+    { id: 'coo', tab: 'thing', name: '咕固菇', a: '斑鳩的叫聲，撞到也會受傷', b: '史上最有殺傷力的鳥叫聲', draw: () => drawObstacle(thingAt('coo'), 0) },
+    { id: 'nheron', tab: 'thing', name: '夜鷺', a: '站在路邊像企鵝，被路人一喊就飛起來', b: '路人：「我就說牠是企鵝」', draw: () => drawObstacle(thingAt('nheron'), 0) },
+    { id: 'ring', tab: 'thing', name: '煙圈', a: '藍白拖阿伯吐的，會慢慢往上飄', b: '阿伯：「這招我練了三十年」', draw: () => drawObstacle(thingAt('ring'), 0) },
+    { id: 'water', tab: 'weapon', name: '水槍', a: '射得又直又快，按住可以連射', b: '也能把煙圈打散', draw: () => drawIcon(ctx, 'water', 110, 70) },
+    { id: 'chili', tab: 'weapon', name: '辣椒醬', a: '被噴到的人會辣到亂跑', b: '醬會往下掉，要瞄高一點', lockHint: '玩完一局就能用', draw: () => drawIcon(ctx, 'chili', 110, 70) },
+    { id: 'banana', tab: 'weapon', name: '香蕉皮', a: '踩到的人會一路滾走', b: '飛到目標正上方再丟', lockHint: '撐到天亮就能用', draw: () => drawIcon(ctx, 'banana', 110, 70) },
+  ];
+  function readDex() {
+    try {
+      const v = JSON.parse(localStorage.getItem(DEX_KEY) || '{}');
+      return { seen: v.seen || {}, hit: v.hit || {} };
+    } catch {
+      return { seen: {}, hit: {} };
+    }
+  }
+  // 一局結束：把這一局遇到的記起來，回傳新遇到幾種
+  function saveDex(g) {
+    const d = readDex();
+    let fresh = 0;
+    for (const id of Object.keys(g.dexSeen || {})) {
+      if (!d.seen[id] && DEX.some((e) => e.id === id)) fresh += 1;
+      d.seen[id] = 1;
+    }
+    for (const id of Object.keys(g.dexHit || {})) d.hit[id] = 1;
+    try {
+      localStorage.setItem(DEX_KEY, JSON.stringify(d));
+    } catch {
+      /* 存不進去就算了 */
+    }
+    return fresh;
+  }
+  const dexKnown = (e, d) => (e.tab === 'weapon' ? unlocked(e.id) : !!d.seen[e.id]);
+  const dexFull = (e, d) => (e.tab === 'weapon' || e.tab === 'walker' ? dexKnown(e, d) : !!d.hit[e.id]);
+  // 小圖：先畫在遊戲畫面上（透明底），找出有畫到的範圍，縮放貼進小畫布；還沒遇到的畫成黑影
+  function dexThumb(e, cv, dark) {
+    const keepT = T;
+    T = S.THEMES.day;
+    S.setAmbient(T.people);
+    S.setOutline(null);
+    ctx.clearRect(0, 0, W, H);
+    try {
+      e.draw();
+    } catch {
+      /* 小圖畫不出來就空著，圖鑑照樣能看 */
+    }
+    T = keepT;
+    let box = null;
+    if (e.box) box = e.box(thingAt(e.id));
+    else {
+      const img = ctx.getImageData && ctx.getImageData(0, 0, W, H);
+      if (!img) return;
+      const px = img.data;
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (px[(y * W + x) * 4 + 3] < 40) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+      if (x1 >= 0) box = [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+    }
+    const c = cv.getContext && cv.getContext('2d');
+    if (!c || !box) return;
+    c.clearRect(0, 0, cv.width, cv.height);
+    const [bx, by, bw, bh] = box;
+    const k = Math.min(cv.width >= bw * 2 && cv.height >= bh * 2 ? 2 : 1, (cv.width - 4) / bw, (cv.height - 4) / bh); // 小的放大兩倍，大的縮小塞進去
+    const dw = Math.round(bw * k);
+    const dh = Math.round(bh * k);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(canvas, bx, by, bw, bh, Math.floor((cv.width - dw) / 2), Math.floor((cv.height - dh) / 2), dw, dh);
+    if (dark) {
+      c.globalCompositeOperation = 'source-in';
+      c.fillStyle = '#1c2436';
+      c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'source-over';
+    }
+  }
+  function showDex() {
+    const d = readDex();
+    const list = document.querySelector('[data-dex-list]');
+    const count = document.querySelector('[data-dex-count]');
+    if (count) count.textContent = `${DEX.filter((e) => dexKnown(e, d)).length}／${DEX.length}`;
+    for (const b of document.querySelectorAll('[data-dex-tab]')) {
+      const tab = b.dataset && DEX_TABS.find((t) => t[0] === b.dataset.dexTab);
+      if (!tab) continue;
+      b.classList.toggle('on', tab[0] === dexTab);
+      const n = DEX.filter((e) => e.tab === tab[0]);
+      b.textContent = `${tab[1]} ${n.filter((e) => dexKnown(e, d)).length}／${n.length}`;
+    }
+    if (!list) return;
+    list.replaceChildren();
+    for (const e of DEX.filter((x) => x.tab === dexTab)) {
+      const known = dexKnown(e, d);
+      const full = dexFull(e, d);
+      const card = document.createElement('div');
+      card.className = 'dex-card' + (known ? '' : ' unknown');
+      const cv = document.createElement('canvas');
+      cv.width = 40;
+      cv.height = 32;
+      card.appendChild(cv);
+      const text = document.createElement('div');
+      text.className = 'dex-text';
+      const name = document.createElement('b');
+      name.textContent = known ? e.name : '？？？';
+      const a = document.createElement('span');
+      a.textContent = known ? e.a : e.lockHint || '還沒遇到';
+      text.append(name, a);
+      if (known) {
+        const b = document.createElement('span');
+        b.className = 'dex-b' + (full ? '' : ' locked');
+        b.textContent = full ? e.b : e.tab === 'smoker' ? SEEN_SMOKER : SEEN_THING;
+        text.appendChild(b);
+      }
+      card.appendChild(text);
+      list.appendChild(card);
+      dexThumb(e, cv, !known);
+    }
+    list.scrollTop = 0;
+    draw(); // 小圖是借遊戲畫面畫的，畫完把畫面畫回來
+  }
+  function openDex() {
+    setMode('dex');
+    showDex();
+  }
+  for (const b of document.querySelectorAll('[data-dex-tab]')) {
+    b.addEventListener('click', () => {
+      dexTab = b.dataset.dexTab;
+      showDex();
+    });
+  }
+  const dexBtn = document.getElementById('dexBtn');
+  if (dexBtn) dexBtn.addEventListener('click', openDex);
+  const dexClose = document.getElementById('dexClose');
+  if (dexClose) dexClose.addEventListener('click', () => setMode('title'));
+
   // ---------- 換武器（12-10）：封面和報紙上各一排三個圖示（水槍、辣椒醬、還沒決定），沒解鎖的是黑影 ----------
   const ORDER = ['water', 'chili', 'banana'];
   function weaponButtons() {
@@ -2350,5 +2542,5 @@
   S.loadFont().then(() => requestAnimationFrame(frame));
 
   // 自動測試用：讀取目前狀態。
-  window.__drone = { get bust() { return bust; }, get mode() { return mode; }, get game() { return game; }, get best() { return best; }, paper: (ending) => showPaper({ ...game, ending }), draw: (g) => renderGame(g || game) }; // draw：測試時畫一張停住的畫面
+  window.__drone = { get bust() { return bust; }, get mode() { return mode; }, get game() { return game; }, get best() { return best; }, paper: (ending) => showPaper({ ...game, ending }), dex: openDex, dexTab: (t) => { dexTab = t; showDex(); }, draw: (g) => renderGame(g || game) }; // draw：測試時畫一張停住的畫面
 })();

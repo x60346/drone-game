@@ -302,6 +302,30 @@ function smokerAt(s, x, state = 'smoking') {
   s.smokers.push(p);
   return p;
 }
+test('12-16 圖鑑：出現在畫面上才記；噴中、撞到另外記', () => {
+  const s = quiet();
+  const far = { kind: 'dog', x: W + 30, y: GROUND_Y - C.smokerH, h: C.smokerH, walk: 0, state: 'ok', age: 0 };
+  s.walkers.push(far);
+  G.step(s, idle());
+  assert.equal(s.dexSeen.dog, undefined, '還在畫面外');
+  far.x = 120;
+  G.step(s, idle());
+  assert.equal(s.dexSeen.dog, 1, '進到畫面');
+  const p = { kind: 'smoker', look: 2, x: 60, y: GROUND_Y - C.smokerH, h: C.smokerH, walk: 0, state: 'smoking', age: 0 };
+  s.smokers.push(p);
+  G.step(s, idle());
+  assert.equal(s.dexSeen.uncle, 1, '藍白拖阿伯');
+  assert.equal(s.dexHit.uncle, undefined, '還沒噴中');
+  assert.equal(G.dexId(p), 'uncle');
+  const s2 = quiet();
+  s2.obstacles.push({ ...G.makeObstacle('tree', () => 0.1), x: s2.drone.x, age: 0 }); // 樹頂有黑冠麻鷺
+  s2.drone.y = 100;
+  G.step(s2, idle());
+  assert.equal(s2.dexSeen.tree, 1);
+  assert.equal(s2.dexSeen.heron, 1, '樹頂的黑冠麻鷺也記');
+  assert.equal(s2.dexHit.tree, 1, '撞到樹');
+});
+
 function shootAt(s, x, y) {
   s.waters.push({ x, y, vx: 0, vy: C.waterSpeed });
 }

@@ -45,7 +45,8 @@ function boot(storage = new Map(), fresh = false, search = '?seed=5') {
     const set = new Set();
     return { set, add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c), toggle: (c, on) => (on ?? !set.has(c)) ? set.add(c) : set.delete(c) };
   };
-  const el = (extra = {}) => ({ hidden: false, textContent: '', style: { setProperty: noop }, classList: classes(), ...listeners(), ...extra });
+  const el = (extra = {}) => ({ hidden: false, textContent: '', style: { setProperty: noop }, classList: classes(), ...listeners(), kids: [],
+    append(...c) { this.kids.push(...c); }, appendChild(c) { this.kids.push(c); }, replaceChildren() { this.kids = []; }, ...extra });
   const screens = { title: el(), paused: el(), over: el(), tutorial: el(), unlock: el() };
   // 換武器（12-10）：封面是無人機兩邊的 ＜ ＞，報紙上一排三個圖示
   const wpns = ['water', 'chili', 'banana'].map((weapon) => el({ dataset: { weapon } }));
@@ -61,6 +62,7 @@ function boot(storage = new Map(), fresh = false, search = '?seed=5') {
     ...listeners(),
     documentElement: { classList: classes() },
     getElementById: (id) => ({ stage, game: canvas, ...screens, ...extras })[id],
+    createElement: () => el(),
     querySelectorAll: (sel) => (sel === '[data-best]' ? bests : sel === '[data-weapon]' ? wpns : [(others[sel] = others[sel] || el())]),
     querySelector: (sel) => (sel === '[data-score]' ? score : sel === '[data-new]' ? isNew : (others[sel] = others[sel] || el())),
   };
@@ -639,6 +641,55 @@ test('12-10 辣椒醬、香蕉皮的被抓、通關報紙和水槍不一樣；�
 });
 
 // 12-10：解鎖。辣椒醬玩過一次（墜毀、被抓、通關都算）才解鎖，香蕉皮通關一次才解鎖
+// 圖鑑卡片上的字：[名字, 第一行, 第二行]
+const dexCards = (t) => t.others['[data-dex-list]'].kids.map((c) => c.kids[1].kids.map((k) => k.textContent));
+
+test('12-16 圖鑑：一局結束記下遇到的，報紙寫新增幾種；同樣的再遇到不算新的', async () => {
+  const storage = new Map([['smoke-patrol-tutorial', '1'], ['smoke-patrol-played', '1']]);
+  G.C.weapon = 'water';
+  const t = await playOnce(storage, 'crash'); // 撞到行道樹
+  const d = JSON.parse(storage.get('smoke-patrol-dex'));
+  assert.equal(d.seen.tree, 1, '看過行道樹');
+  assert.equal(d.hit.tree, 1, '撞過行道樹');
+  const n = Object.keys(d.seen).length;
+  assert.equal(t.others['[data-dexnew]'].hidden, false);
+  assert.equal(t.others['[data-dexnew]'].textContent, `圖鑑新增 ${n} 種`);
+  const t2 = await playOnce(storage, 'crash');
+  assert.equal(t2.others['[data-dexnew]'].hidden, true, '都看過了，報紙不寫');
+});
+
+test('12-16 圖鑑：遇到過才寫名字；抽菸的人噴中、障礙物撞到才寫第二行；路人、武器遇到就寫', async () => {
+  const storage = new Map([['smoke-patrol-dex', JSON.stringify({ seen: { office: 1, uncle: 1, student: 1, tree: 1, light: 1 }, hit: { uncle: 1, tree: 1 } })]]);
+  G.C.weapon = 'water';
+  const t = boot(storage);
+  await new Promise((r) => setImmediate(r));
+  t.frame(16);
+  storage.delete('smoke-patrol-played'); // 辣椒醬還沒解鎖
+  storage.delete('smoke-patrol-cleared');
+  t.api.dex();
+  assert.equal(t.api.mode, 'dex');
+  assert.equal(t.others['[data-dex-count]'].textContent, '6／23', '5 種＋水槍');
+  let cards = dexCards(t);
+  assert.deepEqual(cards[0], ['上班族', '邊走邊滑手機，看到訊息會停下來', '噴中後才知道']);
+  assert.equal(cards[1][0], '藍白拖阿伯');
+  assert.match(cards[1][2], /阿伯不抽了/, '噴中過：第二行打開');
+  assert.deepEqual(cards[2], ['？？？', '還沒遇到'], '沒遇到：只有問號');
+  t.api.dexTab('walker');
+  cards = dexCards(t);
+  assert.equal(cards[0][0], '放學的小學生');
+  assert.equal(cards[0].length, 3, '路人出現過，兩行都寫');
+  t.api.dexTab('thing');
+  cards = dexCards(t);
+  assert.equal(cards[0][2], '撞到後才知道', '紅綠燈看過沒撞過');
+  assert.match(cards[1][2], /園藝處/, '行道樹撞過');
+  t.api.dexTab('weapon');
+  cards = dexCards(t);
+  assert.equal(cards[0][0], '水槍');
+  assert.deepEqual(cards[1], ['？？？', '玩完一局就能用'], '辣椒醬還沒解鎖');
+  t.key('keydown', 'Escape');
+  assert.equal(t.api.mode, 'title', 'Esc 回封面');
+});
+
 async function playOnce(storage, kind) {
   const t = boot(storage, true); // 照 storage 裡的解鎖紀錄，不自動補「玩過」
   await new Promise((r) => setImmediate(r));
