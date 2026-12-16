@@ -142,7 +142,7 @@
     if (KEYMAP[e.code] || e.code === 'Space') e.preventDefault();
     if (KEYMAP[e.code]) keys.add(e.code); // 記實體按鍵：同時按 W 和 ↑，放開其中一個還會繼續往上
     if (e.repeat) return;
-    if (e.code === 'Escape' && mode === 'dex') return setMode('title'); // 圖鑑：Esc 回封面
+    if (e.code === 'Escape' && mode === 'dex') return closeDex(); // 圖鑑：Esc 回到打開前的畫面
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (mode === 'play') setMode('paused');
       else if (mode === 'paused') setMode('play');
@@ -368,7 +368,8 @@
   });
 
   // ---------- 流程 ----------
-  let mode = 'title'; // title / play / paused / over
+  let mode = 'title'; // title / play / paused / over / tutorial / unlock / dex
+  let dexFrom = 'title'; // 12-16 圖鑑是從封面、報紙還是暫停打開的（看完回那裡）
   let game = G.createGame(seedFromUrl());
   let overShownAt = 0;
   let pendingUnlock = []; // 這一局剛解鎖、還沒播動畫的武器
@@ -391,12 +392,14 @@
     if (m !== 'play') stopTouches();
     stage.classList.toggle('playing', m === 'play'); // 觸控時才顯示暫停鈕（R4）
     document.documentElement.classList.toggle('playing', m === 'play'); // 直拿時顯示下方的操作提示（R1）
+    const back = mode === 'dex'; // 從圖鑑回來：報紙不重新計時
     mode = m;
-    for (const [k, el] of Object.entries(screens)) if (el) el.hidden = !(k === m || (k === 'over' && m === 'unlock')); // 解鎖動畫蓋在報紙上
+    // 解鎖動畫蓋在報紙上；圖鑑蓋在打開它的畫面上（底下的報紙不收起來，免得回來時又重飛一次）
+    for (const [k, el] of Object.entries(screens)) if (el) el.hidden = !(k === m || (k === 'over' && m === 'unlock') || (m === 'dex' && k === dexFrom));
     const mb = document.getElementById('muteBtn');
     if (mb) mb.hidden = m === 'tutorial' || m === 'over' || m === 'unlock' || m === 'dex'; // 教學、報紙、圖鑑上不放，免得擋到字
     for (const el of document.querySelectorAll('[data-best]')) el.textContent = fmt(best);
-    if (m === 'over') {
+    if (m === 'over' && !back) {
       document.querySelector('[data-score]').textContent = fmt(result(game));
       document.querySelector('[data-new]').hidden = !newRecord;
       overShownAt = performance.now();
@@ -1115,7 +1118,7 @@
   function draw() {
     ctx.imageSmoothingEnabled = false;
     S.setOutline(null);
-    if (mode === 'title' || mode === 'dex') {
+    if (mode === 'title' || (mode === 'dex' && dexFrom === 'title')) {
       // 封面（12-09）：黃昏的街景慢慢捲，無人機在右邊上下飄、往下噴水
       T = S.THEMES.dusk;
       S.setAmbient(1);
@@ -2273,6 +2276,8 @@
     draw(); // 小圖是借遊戲畫面畫的，畫完把畫面畫回來
   }
   function openDex() {
+    if (mode === 'dex') return;
+    dexFrom = mode === 'over' || mode === 'paused' ? mode : 'title';
     setMode('dex');
     showDex();
   }
@@ -2282,10 +2287,16 @@
       showDex();
     });
   }
-  const dexBtn = document.getElementById('dexBtn');
-  if (dexBtn) dexBtn.addEventListener('click', openDex);
+  function closeDex() {
+    setMode(dexFrom); // 回到打開前的畫面：封面、報紙或暫停
+  }
+  // 圖鑑按鈕：封面、報紙（每局結束）、暫停畫面各一個
+  for (const id of ['dexBtn', 'overDexBtn', 'pauseDexBtn']) {
+    const b = document.getElementById(id);
+    if (b) b.addEventListener('click', openDex);
+  }
   const dexClose = document.getElementById('dexClose');
-  if (dexClose) dexClose.addEventListener('click', () => setMode('title'));
+  if (dexClose) dexClose.addEventListener('click', closeDex);
 
   // ---------- 換武器（12-10）：封面和報紙上各一排三個圖示（水槍、辣椒醬、還沒決定），沒解鎖的是黑影 ----------
   const ORDER = ['water', 'chili', 'banana'];

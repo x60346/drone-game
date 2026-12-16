@@ -56,7 +56,7 @@ function boot(storage = new Map(), fresh = false, search = '?seed=5') {
   const others = {}; // 報紙、教學上的其他文字
   const canvas = el({ getContext: () => ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 720, height: 480 }) });
   const stage = el();
-  const extras = { stick: el(), knob: el(), aimStick: el(), aimKnob: el(), pauseBtn: el(), howBtn: el(), muteBtn: el(), wpnPrev: el(), wpnNext: el() };
+  const extras = { stick: el(), knob: el(), aimStick: el(), aimKnob: el(), pauseBtn: el(), howBtn: el(), muteBtn: el(), wpnPrev: el(), wpnNext: el(), dexBtn: el(), overDexBtn: el(), pauseDexBtn: el(), dexClose: el() };
   const doc = {
     hidden: false,
     ...listeners(),
@@ -688,6 +688,31 @@ test('12-16 圖鑑：遇到過才寫名字；抽菸的人噴中、障礙物撞�
   assert.deepEqual(cards[1], ['？？？', '玩完一局就能用'], '辣椒醬還沒解鎖');
   t.key('keydown', 'Escape');
   assert.equal(t.api.mode, 'title', 'Esc 回封面');
+});
+
+test('12-16 圖鑑：報紙、暫停也能打開，「回去」回到原本那頁', async () => {
+  const storage = new Map([['smoke-patrol-tutorial', '1'], ['smoke-patrol-played', '1']]);
+  G.C.weapon = 'water';
+  const t = await playOnce(storage, 'crash');
+  assert.equal(t.api.mode, 'over');
+  t.frame(2000); // 報紙拍下去
+  t.extras.overDexBtn.emit('click');
+  assert.equal(t.api.mode, 'dex');
+  assert.equal(t.screens.over.hidden, false, '報紙留在底下，不重飛');
+  t.extras.dexClose.emit('click');
+  assert.equal(t.api.mode, 'over', '回到報紙');
+  t.key('keydown', 'Space');
+  t.key('keyup', 'Space');
+  assert.equal(t.api.mode, 'play', '回來馬上能再玩，不用再等報紙');
+  t.extras.pauseBtn.emit('click');
+  assert.equal(t.api.mode, 'paused');
+  t.extras.pauseDexBtn.emit('click');
+  assert.equal(t.api.mode, 'dex');
+  t.key('keydown', 'Escape');
+  assert.equal(t.api.mode, 'paused', 'Esc 回暫停，不是直接繼續');
+  t.extras.dexBtn.emit('click');
+  t.extras.dexClose.emit('click');
+  assert.equal(t.api.mode, 'paused');
 });
 
 async function playOnce(storage, kind) {

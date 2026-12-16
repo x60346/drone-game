@@ -310,10 +310,19 @@
   .wpn.locked { background: #a8a49a; cursor: default; }
   .wpn.nope { animation: nope .3s steps(6); }
   @keyframes nope { 33% { transform: translateX(calc(var(--wu) * -2)); } 66% { transform: translateX(calc(var(--wu) * 2)); } }
-  /* 報紙上：左下角，和右下的「再玩一次」對稱 */
-  #over .over-weapons { --wu: calc(var(--ps) * 1.5px); position: absolute; left: calc(var(--ps) * 4px); bottom: calc(var(--ps) * 2px); z-index: 2; }
+  /* 報紙上：左下角換武器＋圖鑑，和右下的「再玩一次」對稱 */
+  #over .over-weapons { --wu: calc(var(--ps) * 1.5px); }
+  #over .over-tools { position: absolute; left: calc(var(--ps) * 4px); bottom: calc(var(--ps) * 2px); z-index: 2; display: flex; align-items: center; gap: calc(var(--ps) * 4px); }
+  #over .over-tools .btn { flex: none; white-space: nowrap; font-size: calc(var(--ps) * 7px); line-height: 1.3; padding: calc(var(--ps) * 2px) calc(var(--ps) * 5px); box-shadow: calc(var(--ps) * 1.5px) calc(var(--ps) * 1.5px) 0 var(--shade); border-width: calc(var(--ps) * 1.5px); cursor: pointer; }
+  #paused .btn { margin-top: calc(var(--s) * 6px); cursor: pointer; }
+  /* 畫面接近方形（4:3）時左右比較窄：武器圖示縮小一點，圖鑑按鈕才不會壓到「再玩一次」 */
+  @media (orientation: landscape) and (max-aspect-ratio: 3/2) {
+    #over .over-weapons { --wu: calc(var(--ps) * 1.1px); }
+    #over .over-tools { gap: calc(var(--ps) * 3px); }
+  }
   @media (orientation: portrait) {
-    html.touch #over .over-weapons { left: 50%; transform: translateX(-50%); bottom: calc(var(--ps) * 28px); }
+    html.touch #over .over-tools { left: 50%; transform: translateX(-50%); bottom: calc(var(--ps) * 28px); }
+    html.touch #over .over-tools .btn { font-size: calc(var(--ps) * 10px); }
   }
   /* 12-16 圖鑑：蓋住整個視窗；上面標題和分頁，下面卡片可以上下捲 */
   #dex { position: fixed; inset: 0; z-index: 4; justify-content: flex-start; gap: calc(var(--ps) * 3px); padding: calc(var(--ps) * 5px) calc(var(--ps) * 6px);
@@ -407,6 +416,7 @@
   <div class="screen" id="paused" hidden>
     <h2>暫停</h2>
     <div class="hint"><span class="mouse-only">按 Esc 或 P 繼續</span><span class="touch-only">點一下繼續</span></div>
+    <button id="pauseDexBtn" class="btn" type="button">圖鑑</button>
   </div>
 
   <div class="screen" id="over" hidden>
@@ -430,7 +440,7 @@
       </div>
       <p class="ads">【分類廣告】徵無人機駕駛，<span data-ad>會噴水</span>佳｜巷口雜貨店收舊報紙</p>
     </div>
-    <div class="weapons over-weapons" role="group" aria-label="換武器"><button class="wpn" type="button" data-weapon="water"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="chili"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="banana"><canvas width="21" height="9"></canvas></button></div>
+    <div class="over-tools"><div class="weapons over-weapons" role="group" aria-label="換武器"><button class="wpn" type="button" data-weapon="water"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="chili"><canvas width="21" height="9"></canvas></button><button class="wpn" type="button" data-weapon="banana"><canvas width="21" height="9"></canvas></button></div><button id="overDexBtn" class="btn" type="button">圖鑑</button></div>
     <div class="again"><span class="mouse-only">點一下或按空白鍵再玩一次</span><span class="touch-only">點一下再玩一次</span></div>
   </div>
 
