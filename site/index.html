@@ -69,8 +69,15 @@
   #pauseBtn {
     position: absolute; top: calc(var(--s) * 3px); right: calc(var(--s) * 22px); display: none; z-index: 2;
     width: calc(var(--s) * 13px); height: calc(var(--s) * 11px); padding: 0; border: calc(var(--s) * 1px) solid var(--shade);
-    background: rgba(248, 240, 216, .85); color: var(--shade); font: calc(var(--s) * 8px)/1 GamePixelTC, sans-serif;
+    background: rgba(248, 240, 216, .85);
   }
+  /* 暫停圖示用畫的兩條直條，上下留一樣的空白（手機字型的 ❚❚ 會頂到上緣） */
+  #pauseBtn::before, #pauseBtn::after {
+    content: ""; position: absolute; top: 50%; width: calc(var(--s) * 2px); height: calc(var(--s) * 5px);
+    margin-top: calc(var(--s) * -2.5px); background: var(--shade);
+  }
+  #pauseBtn::before { left: calc(50% - var(--s) * 3px); }
+  #pauseBtn::after { left: calc(50% + var(--s) * 1px); }
   html.touch #stage.playing #pauseBtn { display: block; }
   #muteBtn {
     position: absolute; top: calc(var(--s) * 3px); right: calc(var(--s) * 37px); z-index: 2;
@@ -388,7 +395,7 @@
 <body>
 <div id="stage">
   <canvas id="game" width="240" height="160"></canvas>
-  <button id="pauseBtn" type="button" aria-label="暫停">❚❚</button>
+  <button id="pauseBtn" type="button" aria-label="暫停"></button>
   <button id="muteBtn" type="button" aria-label="音效開關">🔊</button>
 
   <!-- 封面（12-09 試玩：原本有點醜）：上面是招牌風的標題，中間露出黃昏街景和噴水的無人機（畫在遊戲畫面上），下面是開始、最高分、怎麼玩 -->
